@@ -84,6 +84,14 @@ class MavenPublishTest {
     }
 
     @Test
+    void aRepositoryThatIsNotAnObjectIsAnError() {
+        Project p = project(Map.of(
+                Path.of("/p/api"), (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": \"https://a.example\" } }")));
+        PublishException e = assertThrows(PublishException.class, () -> Main.repository(p, Main.parse(List.of("r"))));
+        assertTrue(e.getMessage().contains("must be an object"), e.getMessage());
+    }
+
+    @Test
     void refusesARepositoryTwoModulesConfigureDifferently() {
         Project p = project(Map.of(
                 Path.of("/p/api"), (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": { \"url\": \"https://a.example\" } } }"),

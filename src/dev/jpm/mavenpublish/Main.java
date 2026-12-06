@@ -293,6 +293,10 @@ public final class Main {
             throw new PublishException("No repository named \"" + name + "\""
                     + (repos.isEmpty() ? "" : "; configured: " + String.join(", ", repos.keySet())));
         }
+        if (!(cfg0 instanceof Map)) {
+            throw new PublishException("Repository \"" + name + "\" in maven-publish.jsonc must be an object, such as "
+                    + "{ \"url\": \"https://...\" }");
+        }
         Map<String, Object> cfg = (Map<String, Object>) cfg0;
         String type = String.valueOf(cfg.getOrDefault("type", "maven"));
         if (type.equals("central")) {

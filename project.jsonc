@@ -47,7 +47,10 @@
           "--no-sources": { "repeatable": false, "description": "Leave out the sources jar" },
           "--javadoc": { "repeatable": false, "description": "Add the javadoc jar (default: for Maven Central only)" },
           "--no-javadoc": { "repeatable": false, "description": "Leave out the javadoc jar" },
-          "--sign": { "repeatable": false, "description": "Sign with gpg (default: on for Maven Central, off elsewhere)" },
+          "--sign": {
+            "repeatable": false,
+            "description": "Sign with gpg (default: on for Maven Central, off elsewhere)"
+          },
           "--no-sign": { "repeatable": false, "description": "Do not sign" },
           "--no-wait": { "repeatable": false, "description": "Maven Central: do not wait for validation" }
         }
@@ -63,6 +66,6 @@
     "org.junit.jupiter:junit-jupiter": "5.11.4"
   },
   "extensions": {
-    "github:java-package-manager/jpm-format": "^0.8.1"
+    "github:java-package-manager/jpm-format": "#extension-manifest"
   }
 }
