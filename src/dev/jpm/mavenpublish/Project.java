@@ -1,4 +1,4 @@
-package dev.jpm.publish;
+package dev.jpm.mavenpublish;
 
 import dev.jpm.api.json.Jsonc;
 import dev.jpm.api.model.Classpaths;
@@ -18,7 +18,7 @@ import java.util.function.Function;
  */
 record Project(Path dir, String name, boolean workspace, Map<String, Object> settings, List<Module> modules) {
 
-    static final String FILE = "jpm-publish.jsonc";
+    static final String FILE = "maven-publish.jsonc";
 
     record Dependency(String key, String kind, String scope, String spec, String resolved, String group,
                       String artifact, String classifier, String version, boolean runtimeOnly, List<String> exclude,

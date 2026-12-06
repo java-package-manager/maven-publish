@@ -1,4 +1,4 @@
-package dev.jpm.publish;
+package dev.jpm.mavenpublish;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.jpm.api.client.Results;
@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SuppressWarnings("unchecked")
-class PublishTest {
+class MavenPublishTest {
     static final String INFO = """
             { "dir": "/p", "name": "ws", "workspace": true,
               "modules": [
@@ -80,7 +80,7 @@ class PublishTest {
         assertEquals(List.of("api"), names(Main.select(p, o)));
         assertEquals("https://r.example/releases", ((Repository.Maven) Main.repository(p, o)).url);
         assertEquals(List.of("api", "impl"), names(Main.select(project(Map.of()), o)));
-        assertEquals(List.of("api", "impl"), names(Main.select(project(), Main.parse(List.of("--module", "api", "--module", "impl")))));
+        assertEquals(List.of("api", "impl"), names(Main.select(p, Main.parse(List.of("--module", "api", "--module", "impl")))));
     }
 
     @Test
@@ -167,11 +167,39 @@ class PublishTest {
         Project p = project();
         Main.Options all = Main.parse(new ArrayList<>());
         assertEquals(List.of("api"), Main.select(p, all).stream().map(Project.Module::name).toList(), "impl is skipped, app has no group");
-        Main.Options one = Main.parse(new ArrayList<>(List.of("--module", "impl")));
-        assertEquals(List.of("impl"), Main.select(p, one).stream().map(Project.Module::name).toList());
+        Main.Options one = Main.parse(new ArrayList<>(List.of("--module", "api")));
+        assertEquals(List.of("api"), Main.select(p, one).stream().map(Project.Module::name).toList());
         Repository r = Main.repository(p, all);
         assertEquals("https://r.example/releases", ((Repository.Maven) r).url);
         assertTrue(Main.repository(p, Main.parse(new ArrayList<>(List.of("central")))) instanceof Repository.Central);
+        assertTrue(Main.repository(p, Main.parse(List.of("--repository", "central"))) instanceof Repository.Central);
+        assertEquals("central", Main.parse(List.of("central", "--repository=central")).repository());
+        assertThrows(PublishException.class, () -> Main.parse(List.of("r", "--repository", "central")));
+        assertThrows(PublishException.class, () -> Main.parse(List.of("--no-build")), "jpm builds first (\"requires\")");
+    }
+
+    @Test
+    void passesOverModulesItHasNothingToDoFor() {
+        Project p = project();
+        assertEquals(List.of(), Main.select(p, Main.parse(List.of("--module", "app"))), "app has no group");
+        assertEquals(List.of(), Main.select(p, Main.parse(List.of("--module", "impl"))), "impl is skipped");
+        assertEquals(List.of("api"), names(Main.select(p, Main.parse(List.of("--module", "app", "--module", "api")))));
+        assertThrows(PublishException.class, () -> Main.select(p, Main.parse(List.of("--module", "nope"))));
+        Project none = Project.from(Results.project((Map<String, Object>) Jsonc.parse("""
+                { "dir": "/q", "name": "plugin", "workspace": false,
+                  "modules": [ { "name": "plugin", "version": "1.0.0", "dir": "/q", "dependencies": [] } ] }""")), Map.of(),
+                dir -> Map.of());
+        assertEquals(List.of(), Main.select(none, Main.parse(List.of())), "a plugin without a group is for other extensions");
+        java.io.ByteArrayOutputStream err = new java.io.ByteArrayOutputStream();
+        java.io.PrintStream before = System.err;
+        System.setErr(new java.io.PrintStream(err, true, StandardCharsets.UTF_8));
+        try {
+            Main.select(p, Main.parse(List.of()));
+            Main.select(p, Main.parse(List.of("--module", "app")));
+        } finally {
+            System.setErr(before);
+        }
+        assertEquals("", err.toString(StandardCharsets.UTF_8));
     }
 
     @Test
@@ -407,7 +435,7 @@ class PublishTest {
             String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/repo";
             PublishException e = assertThrows(PublishException.class,
                     () -> new Repository.Maven("myrepo", url).publish(List.of(upload(dir, project().module("api")))));
-            assertTrue(e.getMessage().contains("JPM_PUBLISH_MYREPO_USERNAME"), e.getMessage());
+            assertTrue(e.getMessage().contains("MAVEN_PUBLISH_MYREPO_USERNAME"), e.getMessage());
         } finally {
             server.stop(0);
         }
@@ -462,8 +490,8 @@ class PublishTest {
             ex.close();
         });
         server.start();
-        System.setProperty("jpm.publish.c.username", "user");
-        System.setProperty("jpm.publish.c.password", "token");
+        System.setProperty("maven.publish.c.username", "user");
+        System.setProperty("maven.publish.c.password", "token");
         try {
             Repository.Central c = new Repository.Central("c", "http://127.0.0.1:" + server.getAddress().getPort(), "automatic", true);
             List<Repository.Upload> uploads = List.of(upload(dir, project().module("api")));
@@ -474,8 +502,8 @@ class PublishTest {
             assertEquals("/api/v1/publisher/upload " + bearer + " true", seen.get(0));
             assertTrue(seen.get(1).startsWith("/api/v1/publisher/status " + bearer), seen.toString());
         } finally {
-            System.clearProperty("jpm.publish.c.username");
-            System.clearProperty("jpm.publish.c.password");
+            System.clearProperty("maven.publish.c.username");
+            System.clearProperty("maven.publish.c.password");
             server.stop(0);
         }
     }
@@ -497,7 +525,7 @@ class PublishTest {
     void theDescriptorListsEveryOptionOfTheHelp() throws IOException {
         Map<String, Object> manifest = (Map<String, Object>) Jsonc.parse(java.nio.file.Files.readString(Path.of("project.jsonc")));
         Map<String, Object> commands = (Map<String, Object>) ((Map<String, Object>) manifest.get("extension")).get("commands");
-        Map<String, Object> options = (Map<String, Object>) ((Map<String, Object>) commands.get("publish")).get("options");
+        Map<String, Object> options = (Map<String, Object>) ((Map<String, Object>) commands.get("maven-publish")).get("options");
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^\\s+(--[a-z-]+)").matcher(Main.HELP);
         List<String> help = new ArrayList<>();
         while (m.find()) help.add(m.group(1));
@@ -505,6 +533,15 @@ class PublishTest {
         while (pair.find()) help.add(pair.group(1));
         assertFalse(help.isEmpty());
         assertEquals(new java.util.TreeSet<>(help), new java.util.TreeSet<>(options.keySet()));
+        for (Object option : options.values()) {
+            assertTrue(((Map<String, Object>) option).get("description") instanceof String, String.valueOf(option));
+            assertTrue(((Map<String, Object>) option).get("repeatable") instanceof Boolean, String.valueOf(option));
+        }
+        Map<String, Object> command = (Map<String, Object>) commands.get("maven-publish");
+        assertEquals(List.of("java:" + Main.class.getName()), command.get("run"));
+        assertEquals(List.of("build"), command.get("requires"));
+        assertEquals(List.of("publish"), command.get("aliases"));
+        assertEquals("java-package-manager/maven-publish", ((Map<String, Object>) manifest.get("extension")).get("id"));
     }
 
     private static Map<String, Object> at(Map<String, Object> schema, String... path) {
@@ -516,14 +553,14 @@ class PublishTest {
     private static java.util.Set<String> keysRead(String file, String pattern) throws IOException {
         java.util.Set<String> keys = new java.util.TreeSet<>();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(pattern)
-                .matcher(Files.readString(Path.of("src/dev/jpm/publish").resolve(file)));
+                .matcher(Files.readString(Path.of("src/dev/jpm/mavenpublish").resolve(file)));
         while (m.find()) keys.add(m.group(1));
         return keys;
     }
 
     @Test
     void theSchemaListsEverySettingThatIsRead() throws IOException {
-        Map<String, Object> schema = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("jpm-publish.schema.json")));
+        Map<String, Object> schema = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("maven-publish.schema.json")));
         java.util.Set<String> read = new java.util.TreeSet<>();
         for (String file : List.of("Main.java", "Pom.java", "Project.java"))
             read.addAll(keysRead(file, "(?:\\bsettings\\(?\\)?\\.get|\\bs\\.get|\\bcoordinate)\\(\"([A-Za-z]+)\""));
@@ -537,6 +574,6 @@ class PublishTest {
     @Test
     void theReadmeLinksTheSchemaOfThisVersion() throws IOException {
         Map<String, Object> manifest = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("project.jsonc")));
-        assertTrue(Files.readString(Path.of("README.md")).contains("/jpm-publish/" + manifest.get("version") + "/jpm-publish.schema.json"));
+        assertTrue(Files.readString(Path.of("README.md")).contains("/maven-publish/" + manifest.get("version") + "/maven-publish.schema.json"));
     }
 }

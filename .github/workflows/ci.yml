@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # jpm-publish talks to jpm over its protocol (`jpm api`, jpm 0.12.0 or newer)
+      # maven-publish talks to jpm over its protocol (`jpm api`) and declares itself in "extension" (jpm 0.23.0 or newer)
       - uses: java-package-manager/setup-jpm@v1
         with:
           java: "21"
@@ -60,6 +60,8 @@ jobs:
           mkdir -p "$demo/src/demo"
           printf '{ "name": "demo", "group": "dev.example", "version": "1.0.0", "description": "A demo", "license": "MIT" }\n' > "$demo/project.jsonc"
           printf 'package demo;\n\n/** A demo. */\npublic class Demo {\n    /** @return hi */\n    public static String hi() { return "hi"; }\n}\n' > "$demo/src/demo/Demo.java"
+          # jpm builds before `jpm maven-publish` ("requires"); `jpm start` runs the class alone
+          (cd "$demo" && jpm build)
           JPM_EXE=jpm JPM_PROJECT_DIR="$demo" jpm start -- "file://$repo" --javadoc
           base="$repo/dev/example/demo/1.0.0/demo-1.0.0"
           for f in .jar .pom .module -sources.jar -javadoc.jar; do
@@ -70,7 +72,7 @@ jobs:
           grep -q "<version>1.0.0</version>" "$repo/dev/example/demo/maven-metadata.xml"
 
   # jpm installs extensions from their Git source, so a release is just a tag: it is what
-  # `jpm add -g github:java-package-manager/jpm-publish` resolves (^<version>) instead of the main branch.
+  # `jpm add -g github:java-package-manager/maven-publish` resolves (^<version>) instead of the main branch.
   tag:
     name: tag
     if: needs.version.outputs.release == 'true'

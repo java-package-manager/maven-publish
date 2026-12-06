@@ -1,4 +1,4 @@
-package dev.jpm.publish;
+package dev.jpm.mavenpublish;
 
 /**
  * A user-facing failure: printed without a stack trace.

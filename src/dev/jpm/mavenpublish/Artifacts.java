@@ -1,4 +1,4 @@
-package dev.jpm.publish;
+package dev.jpm.mavenpublish;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -143,7 +143,7 @@ final class Artifacts {
             Files.createDirectories(out.getParent());
             java.util.jar.Manifest mf = new java.util.jar.Manifest();
             mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
-            mf.getMainAttributes().putValue("Created-By", "jpm-publish");
+            mf.getMainAttributes().putValue("Created-By", "maven-publish");
             try (OutputStream os = Files.newOutputStream(out); JarOutputStream jar = new JarOutputStream(os)) {
                 JarEntry me = fixedTime(new JarEntry("META-INF/MANIFEST.MF"));
                 jar.putNextEntry(me);

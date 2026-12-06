@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Why jpm-publish's code is the way it is, where that is not obvious from the code. The sources have no
+Why maven-publish's code is the way it is, where that is not obvious from the code. The sources have no
 comments (see [0001](0001-decisions-live-in-adrs.md)).
 
 | ADR | Decision |

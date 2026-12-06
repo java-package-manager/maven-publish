@@ -1,4 +1,4 @@
-package dev.jpm.publish;
+package dev.jpm.mavenpublish;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -52,17 +52,17 @@ abstract class Repository {
     }
 
     /**
-     * Credentials from JPM_PUBLISH_<ID>_USERNAME/PASSWORD, falling back to JPM_PUBLISH_USERNAME/PASSWORD.
+     * Credentials from MAVEN_PUBLISH_<ID>_USERNAME/PASSWORD, falling back to MAVEN_PUBLISH_USERNAME/PASSWORD.
      */
     static String[] credentials(String id) {
         String key = id.toUpperCase().replaceAll("[^A-Z0-9]", "_");
-        String user = env("JPM_PUBLISH_" + key + "_USERNAME");
-        String pass = env("JPM_PUBLISH_" + key + "_PASSWORD");
-        if (user == null) user = System.getProperty("jpm.publish." + id + ".username");
-        if (pass == null) pass = System.getProperty("jpm.publish." + id + ".password");
+        String user = env("MAVEN_PUBLISH_" + key + "_USERNAME");
+        String pass = env("MAVEN_PUBLISH_" + key + "_PASSWORD");
+        if (user == null) user = System.getProperty("maven.publish." + id + ".username");
+        if (pass == null) pass = System.getProperty("maven.publish." + id + ".password");
         if (user == null && pass == null) {
-            user = env("JPM_PUBLISH_USERNAME");
-            pass = env("JPM_PUBLISH_PASSWORD");
+            user = env("MAVEN_PUBLISH_USERNAME");
+            pass = env("MAVEN_PUBLISH_PASSWORD");
         }
         if (user == null && pass == null) return null;
         return new String[]{user == null ? "" : user, pass == null ? "" : pass};
@@ -75,7 +75,7 @@ abstract class Repository {
 
     static String credentialHint(String id) {
         String key = id.toUpperCase().replaceAll("[^A-Z0-9]", "_");
-        return "JPM_PUBLISH_" + key + "_USERNAME and JPM_PUBLISH_" + key + "_PASSWORD";
+        return "MAVEN_PUBLISH_" + key + "_USERNAME and MAVEN_PUBLISH_" + key + "_PASSWORD";
     }
 
     static HttpClient http() {
@@ -222,7 +222,7 @@ abstract class Repository {
      * The local Maven repository (~/.m2/repository), so other builds on this machine can use the artifacts.
      */
     static Maven local() {
-        String custom = System.getenv("JPM_PUBLISH_M2");
+        String custom = System.getenv("MAVEN_PUBLISH_M2");
         Path repo = custom != null && !custom.isBlank() ? Path.of(custom)
                 : Path.of(System.getProperty("user.home"), ".m2", "repository");
         return new Maven("local", repo.toUri().toString(), true);

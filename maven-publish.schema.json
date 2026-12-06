@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "jpm-publish.jsonc",
-  "description": "Settings of jpm-publish, in the project root or in a module",
+  "title": "maven-publish.jsonc",
+  "description": "Settings of maven-publish, in the project root or in a module",
   "type": "object",
   "additionalProperties": false,
   "properties": {
