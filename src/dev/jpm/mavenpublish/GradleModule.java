@@ -1,4 +1,4 @@
-package dev.jpm.publish;
+package dev.jpm.mavenpublish;
 
 import java.nio.file.Path;
 import java.util.ArrayList;

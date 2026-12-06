@@ -1,23 +1,25 @@
-# jpm-publish
+# maven-publish
 
-`jpm publish` for [jpm](https://github.com/java-package-manager/jpm): publishes your modules to any Maven repository
-(Reposilite, Nexus, Artifactory, GitHub Packages, a folder), to your local `~/.m2`, or to **Maven Central**
-through the Sonatype Central Portal.
+`jpm maven-publish` for [jpm](https://github.com/java-package-manager/jpm): publishes your modules to any Maven
+repository (Reposilite, Nexus, Artifactory, GitHub Packages, a folder), to your local `~/.m2`, or to **Maven Central**
+through the Sonatype Central Portal. It was called jpm-publish (`jpm publish`) before 0.7.0.
 
-It is a jpm extension: jpm runs `jpm publish` as `jpm-publish`. It reads the project through jpm's
-protocol (`jpm api`), so it needs jpm 0.12.0 or newer; its one dependency is jpm's client,
-`dev.jpm:jpm-api` (from `https://repo.thenextlvl.net`).
+It is a jpm extension, declared in the `"extension"` block of its `project.jsonc`: the command `maven-publish`, also
+on the `publish` alias, which other extensions such as [mc-publish](https://github.com/java-package-manager/mc-publish)
+share, so `jpm publish` runs every one of them. It needs a jpm that reads that block (0.23.0 or newer), and reads the
+project through jpm's protocol (`jpm api`); its one dependency is jpm's client, `dev.jpm:jpm-api` (from
+`https://repo.thenextlvl.net`).
 
 ```sh
-jpm add -g github:java-package-manager/jpm-publish
-jpm publish --help
+jpm add -g maven-publish        # github:java-package-manager/maven-publish
+jpm maven-publish --help
 ```
 
 ## What it publishes
 
 For each module with a `"group"` (in a workspace, every such module unless it sets `"skip": true`):
 
-- the jar from `jpm build`, which `jpm publish` runs first;
+- the jar from `jpm build`, which jpm runs first (the command `"requires"` it);
 - a POM generated from `project.jsonc`. Runtime dependencies are listed with the versions jpm resolved,
   with their exclusions and classifiers; `"runtimeOnly": true` becomes Maven's runtime scope. `dev`
   dependencies with `"api": true` (Gradle's `compileOnlyApi`) become provided; other `dev` and `test`
@@ -40,6 +42,10 @@ English). Only `maven-metadata.xml` changes, since it records when a version was
 Release versions are never overwritten. `-SNAPSHOT` versions go to the repository's `"snapshots"` URL
 when one is set.
 
+Modules without a `"group"`, or with `"skip": true`, are passed over in silence, also when named with
+`--module`: on the `publish` alias they may be another extension's (a Minecraft plugin for mc-publish). When there is
+nothing to publish, `jpm maven-publish` exits 0 without output.
+
 ## Configuration
 
 The POM's metadata comes from `project.jsonc`:
@@ -55,15 +61,15 @@ The POM's metadata comes from `project.jsonc`:
 }
 ```
 
-Everything else lives in `jpm-publish.jsonc` next to it. On the workspace root it applies to every module;
-a module's own `jpm-publish.jsonc` overrides it key by key (`"javadoc"` is merged, see below). The root needs none: when it has no
-`jpm-publish.jsonc` but some modules have their own, only those modules are published, and the repositories
+Everything else lives in `maven-publish.jsonc` next to it. On the workspace root it applies to every module;
+a module's own `maven-publish.jsonc` overrides it key by key (`"javadoc"` is merged, see below). The root needs none: when it has no
+`maven-publish.jsonc` but some modules have their own, only those modules are published, and the repositories
 come from their files.
 
 For completion and checks in IDEs, add the schema of the version you use:
 
 ```jsonc
-"$schema": "https://raw.githubusercontent.com/java-package-manager/jpm-publish/0.6.0/jpm-publish.schema.json"
+"$schema": "https://raw.githubusercontent.com/java-package-manager/maven-publish/0.7.0/maven-publish.schema.json"
 ```
 
 ```jsonc
@@ -105,40 +111,45 @@ Each value is `placement:title`, as javadoc's `-tag` option takes it after the n
 everywhere). Modules inherit the root's `"javadoc"`: `true` or an object in a module keeps the root's tags, and the
 module's own are added (they win over the root's of the same name). `"javadoc": false` turns it off.
 
-`jpm publish` with one repository configured publishes there; with several, name one
-(`jpm publish faststats`). `jpm publish https://repo.example.com/releases` publishes to a URL directly, and
-`jpm publish --local` to `~/.m2/repository`.
+`jpm maven-publish` with one repository configured publishes there; with several, name one
+(`jpm maven-publish faststats`, or `--repository faststats`, which the `publish` alias takes as well:
+`jpm publish --repository faststats`). `jpm maven-publish https://repo.example.com/releases` publishes to a URL
+directly, and `jpm maven-publish --local` to `~/.m2/repository`.
 
 ## Credentials
 
-Credentials never go in `project.jsonc` or `jpm-publish.jsonc`. They come from the environment:
+Credentials never go in `project.jsonc` or `maven-publish.jsonc`. They come from the environment:
 
 | Variable | |
 |---|---|
-| `JPM_PUBLISH_<REPOSITORY>_USERNAME`, `_PASSWORD` | For one repository, e.g. `JPM_PUBLISH_FASTSTATS_USERNAME` (the name upper-cased, other characters as `_`) |
-| `JPM_PUBLISH_USERNAME`, `JPM_PUBLISH_PASSWORD` | For any repository |
-| `JPM_PUBLISH_CENTRAL_USERNAME`, `_PASSWORD` | The user token from the Central Portal (Account, Generate User Token) |
+| `MAVEN_PUBLISH_<REPOSITORY>_USERNAME`, `_PASSWORD` | For one repository, e.g. `MAVEN_PUBLISH_FASTSTATS_USERNAME` (the name upper-cased, other characters as `_`) |
+| `MAVEN_PUBLISH_USERNAME`, `MAVEN_PUBLISH_PASSWORD` | For any repository |
+| `MAVEN_PUBLISH_CENTRAL_USERNAME`, `_PASSWORD` | The user token from the Central Portal (Account, Generate User Token) |
 | `JPM_SIGNING_KEY`, `JPM_SIGNING_PASSWORD` | The gpg key to sign with, and its passphrase |
 | `JPM_SIGNING_KEY_FILE` | An ASCII-armored private key to import into a throwaway keyring (for CI) |
 
 ## Maven Central
 
 Maven Central requires a description, url, license, developers, scm, sources, javadoc and signatures, and
-release versions. `jpm publish central` checks all of them before building anything and says what is
+release versions. `jpm maven-publish central` checks all of them before building anything and says what is
 missing. It uploads every module as one deployment, then waits for the Portal to validate and publish it
 (`--no-wait` returns right after the upload).
 
 ## Options
 
 ```
---local           publish to ~/.m2/repository
---module <name>   publish only this module (repeatable)
---dry-run         build everything into .cache/publish/ and list what would be uploaded
---no-build        use the jars already in dist/
+[repository]           a name from "repositories", or a URL (jpm maven-publish only)
+--repository <name>    the same, as an option (also on the publish alias)
+--local                publish to ~/.m2/repository
+--module <name>        publish only this module (repeatable)
+--dry-run              build everything into .cache/maven-publish/ and list what would be uploaded
 --no-sources, --no-javadoc, --javadoc
 --sign, --no-sign
---no-wait         Maven Central: do not wait for validation
+--no-wait              Maven Central: do not wait for validation
 ```
+
+jpm checks every call against these (they are declared in `project.jsonc`) and builds the project before
+running maven-publish, so there is no `--no-build` any more.
 
 ## Developing
 
@@ -146,14 +157,14 @@ missing. It uploads every module as one deployment, then waits for the Portal to
 jpm check     # the checks (jpm-format's formatting and lint among them), then the tests, as CI runs them
 jpm format    # format the sources with jpm-format
 jpm build
-JPM_EXE=jpm JPM_PROJECT_DIR=/path/to/a/project jpm start -- --dry-run
+JPM_EXE=jpm JPM_PROJECT_DIR=/path/to/a/project jpm start -- --dry-run   # after `jpm build` in that project
 ```
 
 ## Releasing
 
 Change `"version"` in `project.jsonc` and push to `main`: once the tests pass, CI tags that commit with
 the version (plain, no `v` prefix). jpm builds extensions from their source, so the tag is the release:
-`jpm add -g github:java-package-manager/jpm-publish` installs the newest tag, and `jpm update -g` moves to newer ones
+`jpm add -g github:java-package-manager/maven-publish` installs the newest tag, and `jpm update -g` moves to newer ones
 (`jpm update -g --latest` past the installed range, e.g. from 0.x to 1.0).
 
 ## License

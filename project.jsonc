@@ -1,30 +1,58 @@
-// jpm-publish: the `jpm publish` extension. Install with `jpm add -g github:java-package-manager/jpm-publish`.
+// maven-publish: the `jpm maven-publish` extension, also on the `publish` alias. Install with `jpm add -g maven-publish`.
 {
-  "name": "jpm-publish",
+  "name": "maven-publish",
   "group": "dev.jpm",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "MIT",
   "description": "Publish jpm projects to Maven repositories and Maven Central",
-  "url": "https://github.com/java-package-manager/jpm-publish",
+  "url": "https://github.com/java-package-manager/maven-publish",
   "java": "21",
-  "main": "dev.jpm.publish.Main",
-  "defineClass": "dev.jpm.publish.BuildConfig",
-  // what IDEs show for `jpm publish` (jpm's extensions/list); PublishTest checks it lists every option of the help
+  "main": "dev.jpm.mavenpublish.Main",
+  "defineClass": "dev.jpm.mavenpublish.BuildConfig",
+  // what jpm runs and checks calls against, and what IDEs show (jpm's ADR 0023); MavenPublishTest checks it lists every
+  // option of the help
   "extension": {
+    "id": "java-package-manager/maven-publish",
     "description": "Publish jpm modules to Maven repositories and Maven Central",
     "commands": {
-      "publish": {
-        "description": "Publish every module with a \"group\" to a repository from \"repositories\" in jpm-publish.jsonc, or a URL",
+      "maven-publish": {
+        "description": "Publish every module with a \"group\" to a repository from \"repositories\" in maven-publish.jsonc, or a URL",
+        "run": ["java:dev.jpm.mavenpublish.Main"],
+        "requires": ["build"],
+        "aliases": ["publish"],
+        "arguments": [
+          {
+            "name": "repository",
+            "description": "A name from \"repositories\" in maven-publish.jsonc, or a URL (only through jpm maven-publish). Without one: the only one configured",
+            "repeatable": false,
+            "required": false
+          }
+        ],
         "options": {
-          "--local": { "description": "Publish to the local Maven repository (~/.m2/repository)" },
-          "--module": { "argument": "name", "description": "Publish only this module (repeatable)" },
-          "--dry-run": { "description": "Build everything into .cache/publish/ and show what would be uploaded" },
-          "--no-build": { "description": "Use the jars already in dist/" },
-          "--no-sources": { "description": "Leave out the sources jar" },
-          "--no-javadoc": { "description": "Leave out the javadoc jar" },
-          "--sign": { "description": "Sign with gpg (default: on for Maven Central, off elsewhere)" },
-          "--no-sign": { "description": "Do not sign" },
-          "--no-wait": { "description": "Maven Central: do not wait for validation" }
+          "--repository": {
+            "argument": "repository",
+            "repeatable": false,
+            "description": "A name from \"repositories\" in maven-publish.jsonc, or a URL"
+          },
+          "--local": { "repeatable": false, "description": "Publish to the local Maven repository (~/.m2/repository)" },
+          "--module": {
+            "argument": "module",
+            "repeatable": true,
+            "description": "Publish only this module; modules without a \"group\", or with \"skip\": true, are passed over"
+          },
+          "--dry-run": {
+            "repeatable": false,
+            "description": "Build everything into .cache/maven-publish/ and show what would be uploaded"
+          },
+          "--no-sources": { "repeatable": false, "description": "Leave out the sources jar" },
+          "--javadoc": { "repeatable": false, "description": "Add the javadoc jar (default: for Maven Central only)" },
+          "--no-javadoc": { "repeatable": false, "description": "Leave out the javadoc jar" },
+          "--sign": {
+            "repeatable": false,
+            "description": "Sign with gpg (default: on for Maven Central, off elsewhere)"
+          },
+          "--no-sign": { "repeatable": false, "description": "Do not sign" },
+          "--no-wait": { "repeatable": false, "description": "Maven Central: do not wait for validation" }
         }
       }
     }
@@ -38,6 +66,6 @@
     "org.junit.jupiter:junit-jupiter": "5.11.4"
   },
   "extensions": {
-    "github:java-package-manager/jpm-format": "^0.8.1"
+    "github:java-package-manager/jpm-format": "#extension-manifest"
   }
 }

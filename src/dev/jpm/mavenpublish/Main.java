@@ -1,4 +1,4 @@
-package dev.jpm.publish;
+package dev.jpm.mavenpublish;
 
 import dev.jpm.api.client.JpmClient;
 import dev.jpm.api.client.JpmError;
@@ -15,10 +15,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * {@code jpm publish}: publishes jpm modules to Maven repositories and Maven Central.
+ * {@code jpm maven-publish} (and the {@code publish} alias): publishes jpm modules to Maven repositories and Maven
+ * Central.
  *
- * <p>jpm runs it as an extension (any unknown command `jpm foo` runs `jpm-foo`). It reads the project with
- * jpm's protocol ({@code jpm api}), builds it with {@code jpm build}, and publishes each module with a group.
+ * <p>jpm runs it as declared in the {@code "extension"} block of project.jsonc, after {@code jpm build}. It reads the
+ * project with jpm's protocol ({@code jpm api}) and publishes each module with a group. Modules it has nothing to do
+ * for are passed over in silence, since other extensions on the {@code publish} alias may publish them.
  */
 public final class Main {
     /**
@@ -27,24 +29,27 @@ public final class Main {
     static final String VERSION = BuildConfig.VERSION;
 
     static final String HELP = """
-            jpm publish - publish jpm modules to Maven repositories and Maven Central
+            jpm maven-publish - publish jpm modules to Maven repositories and Maven Central
 
-            Usage: jpm publish [repository] [options]
+            Usage: jpm maven-publish [repository] [options]
+                   jpm publish [options]   (with every other extension on the publish alias)
 
-              repository        A name from "repositories" in jpm-publish.jsonc, or a URL.
+              repository        A name from "repositories" in maven-publish.jsonc, or a URL.
                                 Without one: the only configured repository.
+              --repository <name>  The same, as an option (the publish alias takes options only)
               --local           Publish to the local Maven repository (~/.m2/repository)
-              --module <name>   Publish only this module (repeatable); default: every module with a "group"
-              --dry-run         Build everything into .cache/publish/ and show what would be uploaded
-              --no-build        Use the jars already in dist/
+              --module <name>   Publish only this module (repeatable); default: every module with a "group".
+                                Modules without a "group", or with "skip": true, are passed over
+              --dry-run         Build everything into .cache/maven-publish/ and show what would be uploaded
               --no-sources      Leave out the sources jar
+              --javadoc         Add the javadoc jar (default: for Maven Central only)
               --no-javadoc      Leave out the javadoc jar
               --sign / --no-sign  Sign with gpg (default: on for Maven Central, off elsewhere)
               --no-wait         Maven Central: do not wait for validation
 
             Configuration:
               project.jsonc: "description", "license" (SPDX id), "url" and "group" go into the POM.
-              jpm-publish.jsonc (project root; a module's own overrides it key by key): {
+              maven-publish.jsonc (project root; a module's own overrides it key by key): {
                   "repositories": {
                     "faststats": { "url": "https://repo.faststats.dev/releases",
                                    "snapshots": "https://repo.faststats.dev/snapshots" },
@@ -58,10 +63,10 @@ public final class Main {
               }
 
             Credentials (environment):
-              JPM_PUBLISH_<REPOSITORY>_USERNAME / _PASSWORD   e.g. JPM_PUBLISH_FASTSTATS_USERNAME
-              JPM_PUBLISH_USERNAME / JPM_PUBLISH_PASSWORD     for any repository
-              JPM_SIGNING_KEY, JPM_SIGNING_PASSWORD           gpg key id and passphrase
-              JPM_SIGNING_KEY_FILE                            armored private key to import (CI)
+              MAVEN_PUBLISH_<REPOSITORY>_USERNAME / _PASSWORD   e.g. MAVEN_PUBLISH_FASTSTATS_USERNAME
+              MAVEN_PUBLISH_USERNAME / MAVEN_PUBLISH_PASSWORD   for any repository
+              JPM_SIGNING_KEY, JPM_SIGNING_PASSWORD             gpg key id and passphrase
+              JPM_SIGNING_KEY_FILE                              armored private key to import (CI)
             """;
 
     private Main() {
@@ -93,7 +98,7 @@ public final class Main {
     /**
      * Options of one run.
      */
-    record Options(String repository, boolean local, List<String> modules, boolean dryRun, boolean build,
+    record Options(String repository, boolean local, List<String> modules, boolean dryRun,
                    boolean sources, Boolean javadoc, Boolean sign, boolean waitForCentral) {
     }
 
@@ -101,7 +106,7 @@ public final class Main {
      * The project, from the jpm that runs this extension, over jpm's protocol ({@code jpm api}).
      */
     static Project load(String jpm, Path dir, boolean withClasspaths) {
-        try (JpmClient client = JpmClient.start(List.of(jpm, "api"), dir, Map.of(), "jpm-publish", VERSION)) {
+        try (JpmClient client = JpmClient.start(List.of(jpm, "api"), dir, Map.of(), "maven-publish", VERSION)) {
             dev.jpm.api.model.Project p = client.load(dir, LoadOptions.defaults());
             Map<String, Classpaths> cps = withClasspaths ? client.classpaths(dir, List.of()) : Map.of();
             return Project.from(p, cps);
@@ -112,7 +117,7 @@ public final class Main {
 
     static Options parse(List<String> args) {
         String repo = null;
-        boolean local = false, dry = false, build = true, sources = true, wait = true;
+        boolean local = false, dry = false, sources = true, wait = true;
         Boolean javadoc = null, sign = null;
         List<String> modules = new ArrayList<>();
         for (int i = 0; i < args.size(); i++) {
@@ -120,7 +125,6 @@ public final class Main {
             switch (a) {
                 case "--local" -> local = true;
                 case "--dry-run", "-n" -> dry = true;
-                case "--no-build" -> build = false;
                 case "--no-sources" -> sources = false;
                 case "--javadoc" -> javadoc = true;
                 case "--no-javadoc" -> javadoc = false;
@@ -131,17 +135,27 @@ public final class Main {
                     if (i + 1 >= args.size()) throw new PublishException("--module needs a module name");
                     modules.add(args.get(++i));
                 }
+                case "--repository" -> {
+                    if (i + 1 >= args.size()) throw new PublishException("--repository needs a repository name or URL");
+                    repo = repository(repo, args.get(++i));
+                }
                 default -> {
                     if (a.startsWith("--module=")) modules.add(a.substring(9));
+                    else if (a.startsWith("--repository=")) repo = repository(repo, a.substring(13));
                     else if (a.startsWith("-"))
-                        throw new PublishException("Unknown option " + a + ". Run `jpm publish --help`.");
-                    else if (repo != null) throw new PublishException("Give one repository, not " + repo + " and " + a);
-                    else repo = a;
+                        throw new PublishException("Unknown option " + a + ". Run `jpm maven-publish --help`.");
+                    else repo = repository(repo, a);
                 }
             }
         }
         if (local && repo != null) throw new PublishException("Choose a repository or --local, not both");
-        return new Options(repo, local, modules, dry, build, sources, javadoc, sign, wait);
+        return new Options(repo, local, modules, dry, sources, javadoc, sign, wait);
+    }
+
+    private static String repository(String before, String name) {
+        if (before != null && !before.equals(name))
+            throw new PublishException("Give one repository, not " + before + " and " + name);
+        return name;
     }
 
     static int run(List<String> args) {
@@ -150,25 +164,21 @@ public final class Main {
             return 0;
         }
         if (args.contains("--version")) {
-            System.out.println("jpm-publish " + VERSION);
+            System.out.println("maven-publish " + VERSION);
             return 0;
         }
         Options o = parse(args);
         Path dir = Path.of(env("JPM_PROJECT_DIR", Path.of("").toAbsolutePath().toString()));
         String jpm = env("JPM_EXE", "jpm");
 
-        if (o.build()) {
-            step("Building", "with jpm build");
-            Artifacts.Proc.Result b = Artifacts.Proc.run(dir, List.of(jpm, "build"));
-            if (!b.ok()) throw new PublishException("jpm build failed:\n" + b.output().strip());
-        }
         boolean wantJavadocAnywhere = o.javadoc() == null || o.javadoc();
         Project project = load(jpm, dir, wantJavadocAnywhere);
 
+        List<Project.Module> modules = select(project, o);
+        if (modules.isEmpty()) return 0;
         Repository repo = repository(project, o);
         boolean central = repo instanceof Repository.Central;
-        List<Project.Module> modules = select(project, o);
-        Path staging = project.dir().resolve(".cache").resolve("publish").resolve(repo.id);
+        Path staging = project.dir().resolve(".cache").resolve("maven-publish").resolve(repo.id);
         Artifacts.deleteTree(staging);
 
         List<Repository.Upload> uploads = new ArrayList<>();
@@ -215,7 +225,7 @@ public final class Main {
         Map<String, Path> files = new LinkedHashMap<>();
 
         if (m.jar() == null || !Files.isRegularFile(m.jar())) {
-            throw new PublishException(m.name() + ": " + m.jar() + " does not exist; run `jpm build` (or drop --no-build)");
+            throw new PublishException(m.name() + ": " + m.jar() + " does not exist; run `jpm build`");
         }
         Path jar = work.resolve(base + ".jar");
         copy(m.jar(), jar);
@@ -269,12 +279,12 @@ public final class Main {
         if (name == null) {
             if (repos.size() == 1) name = repos.keySet().iterator().next();
             else if (repos.isEmpty()) {
-                throw new PublishException("No repository to publish to. Add one to jpm-publish.jsonc:\n"
+                throw new PublishException("No repository to publish to. Add one to maven-publish.jsonc:\n"
                         + "  { \"repositories\": { \"myrepo\": { \"url\": \"https://...\" } } }\n"
-                        + "or run `jpm publish --local` or `jpm publish <url>`.");
+                        + "or run `jpm maven-publish --local` or `jpm maven-publish <url>`.");
             } else {
-                throw new PublishException("Several repositories are configured; choose one: jpm publish <"
-                        + String.join("|", repos.keySet()) + ">");
+                throw new PublishException("Several repositories are configured; choose one: jpm maven-publish <"
+                        + String.join("|", repos.keySet()) + ">, or --repository <name>");
             }
         }
         Object cfg0 = repos.get(name);
@@ -282,6 +292,10 @@ public final class Main {
             if (name.equals("central")) return new Repository.Central("central", null, null, o.waitForCentral());
             throw new PublishException("No repository named \"" + name + "\""
                     + (repos.isEmpty() ? "" : "; configured: " + String.join(", ", repos.keySet())));
+        }
+        if (!(cfg0 instanceof Map)) {
+            throw new PublishException("Repository \"" + name + "\" in maven-publish.jsonc must be an object, such as "
+                    + "{ \"url\": \"https://...\" }");
         }
         Map<String, Object> cfg = (Map<String, Object>) cfg0;
         String type = String.valueOf(cfg.getOrDefault("type", "maven"));
@@ -318,7 +332,10 @@ public final class Main {
 
     /**
      * The modules to publish: those named with --module, else every module with a group that is not skipped. In a
-     * workspace whose root has no jpm-publish.jsonc, but where some modules have their own, only those are published.
+     * workspace whose root has no maven-publish.jsonc, but where some modules have their own, only those are published.
+     * Modules without a group, or skipped, are left out in silence, also when named with --module: on the
+     * {@code publish} alias another extension may publish them, and an action with nothing to do says nothing (jpm's
+     * ADR 0023). Empty when there is nothing to do.
      */
     static List<Project.Module> select(Project project, Options o) {
         List<Project.Module> out = new ArrayList<>();
@@ -326,8 +343,7 @@ public final class Main {
             for (String n : o.modules()) {
                 Project.Module m = project.module(n);
                 if (m == null) throw new PublishException("No module named \"" + n + "\"");
-                if (m.groupId() == null)
-                    throw new PublishException(n + " has no \"group\" in its project.jsonc; Maven coordinates need one");
+                if (m.groupId() == null || Boolean.TRUE.equals(m.settings().get("skip")) || out.contains(m)) continue;
                 out.add(m);
             }
             List<Project.Module> all = new ArrayList<>(out);
@@ -335,16 +351,7 @@ public final class Main {
             distinct(all);
             return out;
         }
-        for (Project.Module m : project.modules()) {
-            if (Boolean.TRUE.equals(m.settings().get("skip")) || m.groupId() != null) continue;
-            if (onlyConfigured(project) && !m.ownSettings()) continue;
-            if (project.modules().size() == 1) {
-                throw new PublishException(m.name() + " has no \"group\" in project.jsonc; Maven coordinates need one, e.g. \"group\": \"com.example\"");
-            }
-            info("skipping " + m.name() + ": it has no \"group\"");
-        }
         out.addAll(releasable(project));
-        if (out.isEmpty()) throw new PublishException("Nothing to publish: no module has a \"group\"");
         distinct(out);
         return out;
     }
