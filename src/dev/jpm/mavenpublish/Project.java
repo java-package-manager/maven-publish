@@ -1,9 +1,7 @@
 package dev.jpm.mavenpublish;
 
-import dev.jpm.api.json.Jsonc;
 import dev.jpm.api.model.Classpaths;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -52,13 +50,7 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
         }
 
         private String coordinate(String key) {
-            Object value = settings.get(key);
-            if (value == null) return null;
-            if (!(value instanceof String s) || !s.matches("[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*"))
-                throw new PublishException(name + ": \"" + key + "\" in " + FILE + " must be a Maven "
-                        + (key.equals("name") ? "artifact" : "group") + " id, such as \""
-                        + (key.equals("name") ? "my-lib" : "com.example") + "\"");
-            return s;
+            return (String) settings.get(key);
         }
 
         /**
@@ -66,34 +58,16 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
          */
         Boolean javadoc() {
             Object value = settings.get("javadoc");
-            if (value == null || value instanceof Boolean) return (Boolean) value;
-            if (!(value instanceof Map))
-                throw new PublishException(name + ": \"javadoc\" in " + FILE + " must be true, false or an object");
-            for (String key : map(value).keySet()) {
-                if (!key.equals("tags"))
-                    throw new PublishException(name + ": unknown key \"" + key + "\" in \"javadoc\" in " + FILE
-                            + "; it takes \"tags\" (\"javadoc\": false turns javadoc off)");
-            }
-            return true;
+            return value == null || value instanceof Boolean ? (Boolean) value : Boolean.TRUE;
         }
 
         /**
          * The custom block tags for javadoc, each as its {@code -tag} option takes it ({@code name:placement:title}).
          */
         List<String> javadocTags() {
-            javadoc();
-            Object tags = map(settings.get("javadoc")).get("tags");
-            if (tags == null) return List.of();
-            if (!(tags instanceof Map))
-                throw new PublishException(name + ": \"tags\" in \"javadoc\" in " + FILE + " must be an object");
             List<String> options = new ArrayList<>();
-            for (Map.Entry<String, Object> e : map(tags).entrySet()) {
-                if (!e.getKey().matches("[A-Za-z][A-Za-z0-9_.-]*") || !(e.getValue() instanceof String s)
-                        || !s.matches("[A-Za-z]+:[^\\r\\n]*\\S[^\\r\\n]*"))
-                    throw new PublishException(name + ": javadoc tag \"" + e.getKey() + "\" in " + FILE
-                            + " must be a tag name with \"placement:title\", such as \"apiNote\": \"a:API Note:\"");
-                options.add(e.getKey() + ":" + s);
-            }
+            for (Map.Entry<String, Object> e : map(map(settings.get("javadoc")).get("tags")).entrySet())
+                options.add(e.getKey() + ":" + e.getValue());
             return options;
         }
 
@@ -108,7 +82,7 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
 
     static Project from(dev.jpm.api.model.Project p, Map<String, Classpaths> classpaths,
                         Function<Path, Map<String, Object>> settingsIn) {
-        Map<String, Object> rootSettings = settingsIn.apply(p.dir());
+        Map<String, Object> rootSettings = validated(settingsIn, p.dir());
         List<Module> modules = new ArrayList<>();
         for (dev.jpm.api.model.Module m : p.modules()) {
             List<Dependency> deps = new ArrayList<>();
@@ -127,7 +101,7 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
             }
             Map<String, Object> settings = new LinkedHashMap<>(rootSettings);
             if (!m.dir().equals(p.dir())) settings.remove("name");
-            Map<String, Object> own = m.dir().equals(p.dir()) ? Map.of() : settingsIn.apply(m.dir());
+            Map<String, Object> own = m.dir().equals(p.dir()) ? Map.of() : validated(settingsIn, m.dir());
             settings.putAll(own);
             if (own.containsKey("javadoc"))
                 settings.put("javadoc", inheritJavadoc(rootSettings.get("javadoc"), own.get("javadoc")));
@@ -167,21 +141,24 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
     }
 
     /**
-     * The settings in {@value #FILE} in a folder; none when it has no such file.
+     * The settings in a folder, refused when {@link Settings} finds errors in them.
+     */
+    private static Map<String, Object> validated(Function<Path, Map<String, Object>> settingsIn, Path dir) {
+        Map<String, Object> values = settingsIn.apply(dir);
+        Settings.require(Settings.check(values, dir.resolve(FILE).toString()));
+        return values;
+    }
+
+    /**
+     * The settings in {@value #FILE} in a folder; none when it has no such file. Errors in it are refused with their
+     * lines.
      */
     static Map<String, Object> settings(Path dir) {
         Path file = dir.resolve(FILE);
         if (!Files.isRegularFile(file)) return Map.of();
-        Object value;
-        try {
-            value = Jsonc.parse(Files.readString(file));
-        } catch (IOException e) {
-            throw new PublishException("Cannot read " + file + ": " + e.getMessage());
-        } catch (Jsonc.ParseException e) {
-            throw new PublishException(file + ": " + e.getMessage());
-        }
-        if (!(value instanceof Map)) throw new PublishException(file + ": must be an object");
-        return map(value);
+        Settings.Parsed parsed = Settings.read(file, file.toString());
+        Settings.require(parsed.problems());
+        return parsed.values();
     }
 
     @SuppressWarnings("unchecked")

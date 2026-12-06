@@ -9,3 +9,4 @@ comments (see [0001](0001-decisions-live-in-adrs.md)).
 | [0002](0002-what-is-published.md) | What the POM and the Gradle module metadata say |
 | [0003](0003-artifacts-and-signing.md) | Javadoc, sources and signing |
 | [0004](0004-repositories.md) | Repositories and Maven Central |
+| [0005](0005-the-config-check.md) | The config check |

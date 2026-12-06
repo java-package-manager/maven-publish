@@ -18,6 +18,8 @@ Facts for AI agents working on maven-publish (`jpm maven-publish`, also on the `
 - `project.jsonc`'s `"extension"`: the command, its options and the `publish` alias (jpm's ADR 0023).
 - `src/dev/jpm/mavenpublish/Main.java`: the command. `Project.java`: the project, read with jpm's client (`JpmClient`, `jpm api`).
 - `Pom.java`, `GradleModule.java`: what is published. `Artifacts.java`: jars, javadoc, signing.
+- `Settings.java`: the keys and values of maven-publish.jsonc, validated in one place. `Check.java`: `jpm check`'s
+  `maven-publish:config` (`--check-config`).
 - `Repository.java`: Maven repositories and Maven Central. `test/dev/jpm/mavenpublish/MavenPublishTest.java`: tests.
 - `maven-publish.schema.json`: the schema of maven-publish.jsonc.
 

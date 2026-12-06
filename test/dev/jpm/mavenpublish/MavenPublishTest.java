@@ -85,10 +85,9 @@ class MavenPublishTest {
 
     @Test
     void aRepositoryThatIsNotAnObjectIsAnError() {
-        Project p = project(Map.of(
-                Path.of("/p/api"), (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": \"https://a.example\" } }")));
-        PublishException e = assertThrows(PublishException.class, () -> Main.repository(p, Main.parse(List.of("r"))));
-        assertTrue(e.getMessage().contains("must be an object"), e.getMessage());
+        PublishException e = assertThrows(PublishException.class, () -> project(Map.of(
+                Path.of("/p/api"), (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": \"https://a.example\" } }"))));
+        assertTrue(e.getMessage().contains("repository \"r\" must be an object"), e.getMessage());
     }
 
     @Test
@@ -147,8 +146,7 @@ class MavenPublishTest {
 
     @Test
     void refusesBadOrEqualCoordinates() {
-        Project bad = project(Map.of(Path.of("/p/api"), Map.of("name", "a/b")));
-        assertThrows(PublishException.class, () -> bad.module("api").coordinates());
+        assertThrows(PublishException.class, () -> project(Map.of(Path.of("/p/api"), Map.of("name", "a/b"))));
         Project same = project(Map.of(Path.of("/p/api"), Map.of("name", "lib"), Path.of("/p/impl"), Map.of("name", "lib")));
         PublishException e = assertThrows(PublishException.class, () -> Main.select(same, Main.parse(List.of())));
         assertTrue(e.getMessage().contains("api and impl are both published as com.acme:lib;"), e.getMessage());
@@ -167,7 +165,7 @@ class MavenPublishTest {
         Project p = project();
         PublishException e = assertThrows(PublishException.class, () -> Pom.write(p, p.module("app")));
         assertTrue(e.getMessage().contains("github:acme/tool is a Git dependency"), e.getMessage());
-        assertTrue(Pom.centralProblems(p.module("app")).stream().anyMatch(x -> x.contains("\"group\"")));
+        assertTrue(Pom.centralProblems(p.module("app")).stream().anyMatch(x -> x.key().equals("group")));
     }
 
     @Test
@@ -389,11 +387,11 @@ class MavenPublishTest {
     }
 
     @Test
-    void rejectsWrongJavadocSettings(@TempDir Path dir) {
+    void rejectsWrongJavadocSettings() {
         for (Object wrong : List.of("yes", Map.of("enabled", false), Map.of("tags", List.of()),
                 Map.of("tags", Map.of("apiNote", true)), Map.of("tags", Map.of("apiNote", "API Note")),
                 Map.of("tags", Map.of("api:note", "a:API Note:"))))
-            assertThrows(PublishException.class, () -> withJavadoc(dir, wrong).javadocTags(), wrong.toString());
+            assertThrows(PublishException.class, () -> project(Map.of(Path.of("/p/api"), Map.of("javadoc", wrong))), wrong.toString());
     }
 
     @Test
@@ -583,5 +581,146 @@ class MavenPublishTest {
     void theReadmeLinksTheSchemaOfThisVersion() throws IOException {
         Map<String, Object> manifest = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("project.jsonc")));
         assertTrue(Files.readString(Path.of("README.md")).contains("/maven-publish/" + manifest.get("version") + "/maven-publish.schema.json"));
+    }
+
+    private static List<Settings.Problem> checkSettings(Path dir, String text) throws IOException {
+        Path file = dir.resolve(Project.FILE);
+        Files.writeString(file, text);
+        return Settings.read(file, Project.FILE).problems();
+    }
+
+    private static String problem(List<Settings.Problem> problems, int line) {
+        return problems.stream().filter(p -> Integer.valueOf(line).equals(p.line())).map(Settings.Problem::message)
+                .findFirst().orElse("none at line " + line + " in " + problems);
+    }
+
+    @Test
+    void checksSettingsAtTheirLines(@TempDir Path dir) throws IOException {
+        List<Settings.Problem> problems = checkSettings(dir, """
+                {
+                  "repositorys": {},
+                  "sign": "yes",
+                  "repositories": {
+                    "a": "https://a.example",
+                    "b": { "type": "nexus",
+                           "url": "ftp://b.example" },
+                    "c": { "snapshots": "https://c.example/snapshots" }
+                  },
+                  "developers": [ { "nick": "me" } ],
+                  "javadoc": { "tags": { "apiNote": "API Note" } },
+                  "group": "com/example"
+                }""");
+        assertTrue(problem(problems, 2).startsWith("unknown key \"repositorys\""), problem(problems, 2));
+        assertEquals("\"sign\" must be true or false", problem(problems, 3));
+        assertEquals("repository \"a\" must be an object", problem(problems, 5));
+        assertEquals("repository \"b\": \"type\" must be \"maven\" or \"central\"", problem(problems, 6));
+        assertEquals("repository \"b\": \"url\" must be an http(s):// or file:// URL", problem(problems, 7));
+        assertEquals("repository \"c\" has no \"url\"", problem(problems, 8));
+        assertTrue(problem(problems, 10).startsWith("unknown key \"nick\" in a developer"), problem(problems, 10));
+        assertTrue(problem(problems, 11).startsWith("javadoc tag \"apiNote\""), problem(problems, 11));
+        assertTrue(problem(problems, 12).startsWith("\"group\" must be a Maven group id"), problem(problems, 12));
+        assertEquals(9, problems.size(), problems.toString());
+        assertTrue(problems.stream().allMatch(p -> p.error() && p.file().equals(Project.FILE)));
+
+        Settings.Problem broken = checkSettings(dir, "{\n  \"sign\": true\n  \"skip\": true\n}").getFirst();
+        assertEquals(3, broken.line(), broken.toString());
+        assertEquals(List.of(), checkSettings(dir, """
+                { "$schema": "https://example.com/s.json", "repositories": { "central": { "type": "central", "publishingType": "user_managed" },
+                  "r": { "url": "https://r.example", "snapshots": "file:///tmp/s" } }, "developers": [ { "name": "Me", "email": "me@example.com" } ],
+                  "scm": "https://github.com/me/x", "sources": true, "javadoc": { "tags": {} }, "sign": true, "skip": false,
+                  "name": "x", "group": "com.example" }"""));
+        checkSettings(dir, "{\n  \"sign\": \"yes\"\n}");
+        PublishException e = assertThrows(PublishException.class, () -> Project.settings(dir), "publishing refuses it too");
+        assertTrue(e.getMessage().endsWith(Project.FILE + ":2: \"sign\" must be true or false"), e.getMessage());
+    }
+
+    private static dev.jpm.api.model.Project model(Path dir, String description, String extraDependency) {
+        String d = Jsonc.quote(dir.toString()), api = Jsonc.quote(dir.resolve("api").toString());
+        return Results.project((Map<String, Object>) Jsonc.parse("""
+                { "dir": %s, "name": "ws", "workspace": true,
+                  "modules": [
+                    { "name": "api", "group": "com.acme", "version": "1.0.0", "dir": %s, %s
+                      "dependencies": [ %s ] },
+                    { "name": "tool", "version": "1.0.0", "dir": %s, "dependencies": [] } ] }"""
+                .formatted(d, api, description, extraDependency, Jsonc.quote(dir.resolve("tool").toString()))));
+    }
+
+    private static final String COMPLETE = "\"description\": \"API\", \"license\": \"MIT\", \"url\": \"https://github.com/acme/ws\",";
+
+    @Test
+    void checkPassesWhatPublishingTakes(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("api"));
+        Files.writeString(dir.resolve(Project.FILE), """
+                { "repositories": { "central": { "type": "central" } }, "developers": [ { "name": "Dev" } ] }""");
+        assertEquals(List.of(), Check.problems(model(dir, COMPLETE, ""), Main.parse(List.of())));
+        Files.writeString(dir.resolve("api").resolve(Project.FILE), "{ \"skip\": true }");
+        assertEquals(List.of(), Check.problems(model(dir, "", ""), Main.parse(List.of())), "nothing to publish");
+    }
+
+    @Test
+    void checkReportsWhatPublishingAndMavenCentralRequire(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("api"));
+        Files.writeString(dir.resolve(Project.FILE), """
+                {
+                  "repositories": { "central": { "type": "central" } },
+                  "sign": false,
+                  "sources": false
+                }""");
+        List<Settings.Problem> problems = Check.problems(model(dir, "", """
+                { "key": "github:acme/tool", "kind": "git", "scope": "runtime", "spec": "^1.0", "repository": "github:acme/tool" }"""),
+                Main.parse(List.of()));
+        Settings.Problem git = problems.stream().filter(p -> p.message().contains("Git dependency")).findFirst().orElseThrow();
+        assertEquals("api/project.jsonc", git.file());
+        for (String key : List.of("description", "url", "license")) {
+            Settings.Problem p = problems.stream().filter(x -> x.message().startsWith("api: Maven Central requires \"" + key + "\""))
+                    .findFirst().orElseThrow(() -> new AssertionError(key + " in " + problems));
+            assertTrue(p.error());
+            assertEquals("api/project.jsonc", p.file());
+        }
+        Settings.Problem developers = problems.stream().filter(p -> p.message().contains("\"developers\"")).findFirst().orElseThrow();
+        assertEquals(Project.FILE, developers.file());
+        assertNull(developers.line());
+        Settings.Problem sign = problems.stream().filter(p -> p.message().contains("signatures")).findFirst().orElseThrow();
+        assertEquals(List.of("error", Project.FILE, 3), List.of(sign.severity(), sign.file(), sign.line()));
+        Settings.Problem sources = problems.stream().filter(p -> p.message().contains("sources jar")).findFirst().orElseThrow();
+        assertEquals(List.of("warning", Project.FILE, 4), List.of(sources.severity(), sources.file(), sources.line()));
+        assertEquals(8, problems.size(), problems.toString());
+
+        Files.writeString(dir.resolve(Project.FILE), "{ \"repositories\": { \"r\": { \"url\": \"https://r.example\" } } }");
+        assertEquals(List.of(), Check.problems(model(dir, "", ""), Main.parse(List.of())), "Maven Central's rules apply to Maven Central only");
+        Settings.Problem named = Check.problems(model(dir, "", ""), Main.parse(List.of("--repository", "s"))).getFirst();
+        assertEquals("No repository named \"s\"; configured: r", named.message());
+        assertTrue(Check.problems(model(dir, "", ""), Main.parse(List.of("--repository", "central"))).stream()
+                .anyMatch(p -> p.message().contains("\"description\"")), "central needs no configuration");
+        Files.delete(dir.resolve(Project.FILE));
+        Settings.Problem nowhere = Check.problems(model(dir, COMPLETE, ""), Main.parse(List.of())).getFirst();
+        assertEquals("warning", nowhere.severity(), nowhere.toString());
+    }
+
+    @Test
+    void checkWritesItsProblemsForJpm(@TempDir Path dir) throws IOException {
+        Path report = dir.resolve("problems.json");
+        assertEquals(0, Check.report(List.of(), report.toString()));
+        assertEquals(List.of(), Jsonc.parse(Files.readString(report)));
+        assertEquals(0, Check.report(List.of(Settings.Problem.warning("w", null, null, null)), report.toString()), "warnings pass");
+        assertEquals(1, Check.report(List.of(Settings.Problem.error("bad", "api/" + Project.FILE, 3, "fix it"),
+                Settings.Problem.warning("w", null, null, null)), report.toString()));
+        assertEquals(List.of(Map.of("severity", "error", "message", "bad", "file", "api/" + Project.FILE, "line", new java.math.BigDecimal(3), "hint", "fix it"),
+                Map.of("severity", "warning", "message", "w")), Jsonc.parse(Files.readString(report)));
+    }
+
+    @Test
+    void theManifestDeclaresTheCheckAndTheSettings() throws IOException {
+        Map<String, Object> extension = (Map<String, Object>) ((Map<String, Object>) Jsonc.parse(Files.readString(Path.of("project.jsonc"))))
+                .get("extension");
+        Map<String, Object> config = (Map<String, Object>) ((Map<String, Object>) extension.get("checks")).get("config");
+        assertEquals(List.of("java:" + Main.class.getName(), "--check-config"), config.get("run"));
+        assertEquals(Map.of("file", Project.FILE, "schema", "maven-publish.schema.json"), extension.get("settings"));
+        Map<String, Object> schema = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("maven-publish.schema.json")));
+        assertEquals(new java.util.TreeSet<>(Settings.KEYS), new java.util.TreeSet<>(at(schema, "properties").keySet()));
+        assertEquals(new java.util.TreeSet<>(Settings.REPOSITORY_KEYS),
+                new java.util.TreeSet<>(at(schema, "definitions", "repository", "properties").keySet()));
+        assertEquals(new java.util.TreeSet<>(Settings.DEVELOPER_KEYS),
+                new java.util.TreeSet<>(at(schema, "definitions", "developer", "properties").keySet()));
     }
 }
