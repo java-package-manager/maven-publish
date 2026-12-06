@@ -2,7 +2,7 @@
 {
   "name": "maven-publish",
   "group": "dev.jpm",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "MIT",
   "description": "Publish jpm projects to Maven repositories and Maven Central",
   "url": "https://github.com/java-package-manager/maven-publish",
@@ -36,11 +36,13 @@
           },
           "--local": { "repeatable": false, "description": "Publish to the local Maven repository (~/.m2/repository)" },
           "--module": {
+            "short": "-m",
             "argument": "module",
             "repeatable": true,
             "description": "Publish only this module; modules without a \"group\", or with \"skip\": true, are passed over"
           },
           "--dry-run": {
+            "short": "-n",
             "repeatable": false,
             "description": "Build everything into .cache/maven-publish/ and show what would be uploaded"
           },

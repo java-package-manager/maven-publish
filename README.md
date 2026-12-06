@@ -69,7 +69,7 @@ come from their files.
 For completion and checks in IDEs, add the schema of the version you use:
 
 ```jsonc
-"$schema": "https://raw.githubusercontent.com/java-package-manager/maven-publish/0.7.0/maven-publish.schema.json"
+"$schema": "https://raw.githubusercontent.com/java-package-manager/maven-publish/0.8.0/maven-publish.schema.json"
 ```
 
 ```jsonc
