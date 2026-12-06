@@ -2,7 +2,7 @@
 {
   "name": "maven-publish",
   "group": "dev.jpm",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "license": "MIT",
   "description": "Publish jpm projects to Maven repositories and Maven Central",
   "url": "https://github.com/java-package-manager/maven-publish",
@@ -13,6 +13,7 @@
   // option of the help
   "extension": {
     "id": "java-package-manager/maven-publish",
+    "settings": { "file": "maven-publish.jsonc", "schema": "maven-publish.schema.json" },
     "description": "Publish jpm modules to Maven repositories and Maven Central",
     "commands": {
       "maven-publish": {
@@ -56,6 +57,12 @@
           "--no-sign": { "repeatable": false, "description": "Do not sign" },
           "--no-wait": { "repeatable": false, "description": "Maven Central: do not wait for validation" }
         }
+      }
+    },
+    "checks": {
+      "config": {
+        "description": "maven-publish.jsonc is valid, and the modules have what publishing and Maven Central require",
+        "run": ["java:dev.jpm.mavenpublish.Main", "--check-config"]
       }
     }
   },

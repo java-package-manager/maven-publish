@@ -166,22 +166,35 @@ final class Pom {
     }
 
     /**
+     * Something Maven Central requires that a module lacks: the key, and the file it goes in (project.jsonc or
+     * {@value Project#FILE}).
+     */
+    record Missing(String key, String file, String what) {
+        @Override
+        public String toString() {
+            return what;
+        }
+    }
+
+    /**
      * What Maven Central requires, as a list of what is missing (empty when the POM qualifies).
      */
-    @SuppressWarnings("unchecked")
-    static List<String> centralProblems(Project.Module m) {
-        List<String> p = new ArrayList<>();
-        if (m.groupId() == null) p.add("\"group\" in project.jsonc");
-        if (m.description() == null) p.add("\"description\" in project.jsonc");
-        if (m.url() == null) p.add("\"url\" in project.jsonc (the project's home page)");
-        if (m.license() == null) p.add("\"license\" in project.jsonc (an SPDX id such as Apache-2.0)");
+    static List<Missing> centralProblems(Project.Module m) {
+        List<Missing> p = new ArrayList<>();
+        String project = "project.jsonc";
+        if (m.groupId() == null) p.add(new Missing("group", project, "\"group\" in project.jsonc"));
+        if (m.description() == null) p.add(new Missing("description", project, "\"description\" in project.jsonc"));
+        if (m.url() == null) p.add(new Missing("url", project, "\"url\" in project.jsonc (the project's home page)"));
+        if (m.license() == null)
+            p.add(new Missing("license", project, "\"license\" in project.jsonc (an SPDX id such as Apache-2.0)"));
         Object devs = m.settings().get("developers");
         if (!(devs instanceof List<?> l) || l.isEmpty())
-            p.add("\"developers\" in maven-publish.jsonc, e.g. [{ \"name\": \"Your Name\" }]");
+            p.add(new Missing("developers", Project.FILE, "\"developers\" in " + Project.FILE + ", e.g. [{ \"name\": \"Your Name\" }]"));
         boolean scm = m.settings().get("scm") != null
                 || (m.url() != null && m.url().matches("https://(github\\.com|gitlab\\.com|codeberg\\.org)/.+"));
-        if (!scm) p.add("\"scm\" in maven-publish.jsonc (the repository URL)");
-        if (m.snapshot()) p.add("a release version (Maven Central does not take -SNAPSHOT versions)");
+        if (!scm) p.add(new Missing("scm", Project.FILE, "\"scm\" in " + Project.FILE + " (the repository URL)"));
+        if (m.snapshot())
+            p.add(new Missing("version", project, "a release version (Maven Central does not take -SNAPSHOT versions)"));
         return p;
     }
 }

@@ -115,6 +115,17 @@ public final class Main {
         }
     }
 
+    /**
+     * The project as jpm describes it, before maven-publish reads its settings.
+     */
+    static dev.jpm.api.model.Project model(String jpm, Path dir) {
+        try (JpmClient client = JpmClient.start(List.of(jpm, "api"), dir, Map.of(), "maven-publish", VERSION)) {
+            return client.load(dir, LoadOptions.defaults());
+        } catch (JpmError e) {
+            throw new PublishException(e.getMessage());
+        }
+    }
+
     static Options parse(List<String> args) {
         String repo = null;
         boolean local = false, dry = false, sources = true, wait = true;
@@ -167,9 +178,11 @@ public final class Main {
             System.out.println("maven-publish " + VERSION);
             return 0;
         }
+        boolean check = args.remove("--check-config");
         Options o = parse(args);
         Path dir = Path.of(env("JPM_PROJECT_DIR", Path.of("").toAbsolutePath().toString()));
         String jpm = env("JPM_EXE", "jpm");
+        if (check) return Check.run(jpm, dir, o, System.getenv("JPM_CHECK_PROBLEMS"));
 
         boolean wantJavadocAnywhere = o.javadoc() == null || o.javadoc();
         Project project = load(jpm, dir, wantJavadocAnywhere);
@@ -184,7 +197,7 @@ public final class Main {
         List<Repository.Upload> uploads = new ArrayList<>();
         for (Project.Module m : modules) {
             if (central) {
-                List<String> missing = Pom.centralProblems(m);
+                List<String> missing = Pom.centralProblems(m).stream().map(Pom.Missing::what).toList();
                 if (!missing.isEmpty()) {
                     throw new PublishException(m.name() + " is missing what Maven Central requires:\n  - " + String.join("\n  - ", missing));
                 }
@@ -252,7 +265,8 @@ public final class Main {
                 .getBytes(StandardCharsets.UTF_8));
         files.put(dirInRepo + base + ".module", module);
         boolean sign = o.sign() != null ? o.sign() : m.settings().get("sign") instanceof Boolean b ? b : central;
-        if (central && !sign) throw new PublishException("Maven Central requires signatures; drop --no-sign");
+        if (central && !sign) throw new PublishException("Maven Central requires signatures; drop "
+                + (o.sign() != null ? "--no-sign" : "\"sign\": false from " + Project.FILE));
         if (sign) {
             List<Path> signed = new ArrayList<>(files.values());
             List<Path> ascs = Artifacts.sign(signed, staging);
@@ -293,17 +307,12 @@ public final class Main {
             throw new PublishException("No repository named \"" + name + "\""
                     + (repos.isEmpty() ? "" : "; configured: " + String.join(", ", repos.keySet())));
         }
-        if (!(cfg0 instanceof Map)) {
-            throw new PublishException("Repository \"" + name + "\" in maven-publish.jsonc must be an object, such as "
-                    + "{ \"url\": \"https://...\" }");
-        }
         Map<String, Object> cfg = (Map<String, Object>) cfg0;
         String type = String.valueOf(cfg.getOrDefault("type", "maven"));
         if (type.equals("central")) {
             return new Repository.Central(name, (String) cfg.get("url"), (String) cfg.get("publishingType"), o.waitForCentral());
         }
         String url = (String) cfg.get("url");
-        if (url == null) throw new PublishException("Repository \"" + name + "\" has no \"url\"");
         boolean snapshots = select(project, o).stream().anyMatch(Project.Module::snapshot);
         if (snapshots && cfg.get("snapshots") instanceof String s) url = s;
         return new Repository.Maven(name, url);

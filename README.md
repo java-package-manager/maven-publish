@@ -66,10 +66,12 @@ a module's own `maven-publish.jsonc` overrides it key by key (`"javadoc"` is mer
 `maven-publish.jsonc` but some modules have their own, only those modules are published, and the repositories
 come from their files.
 
-For completion and checks in IDEs, add the schema of the version you use:
+For completion and checks in IDEs, add the schema of the version you use. With jpm 0.26.0 or newer, the
+[jpm plugin](https://github.com/java-package-manager/jpm-intellij) finds it without the line, since maven-publish
+declares it as the schema of `maven-publish.jsonc`:
 
 ```jsonc
-"$schema": "https://raw.githubusercontent.com/java-package-manager/maven-publish/0.8.0/maven-publish.schema.json"
+"$schema": "https://raw.githubusercontent.com/java-package-manager/maven-publish/0.9.0/maven-publish.schema.json"
 ```
 
 ```jsonc
@@ -111,6 +113,13 @@ Each value is `placement:title`, as javadoc's `-tag` option takes it after the n
 everywhere). Modules inherit the root's `"javadoc"`: `true` or an object in a module keeps the root's tags, and the
 module's own are added (they win over the root's of the same name). `"javadoc": false` turns it off.
 
+`jpm check` validates `maven-publish.jsonc` and what publishing needs, without building, signing or uploading
+and without credentials, as the check `maven-publish:config`: unknown keys and wrong values in every
+`maven-publish.jsonc`, at their lines (publishing refuses them too); for the modules that would be published,
+repositories that cannot be told apart, dependencies Maven users cannot resolve, and, when a repository has
+`"type": "central"`, what Maven Central requires (see below). What would make publishing fail is an error; what the
+Central Portal would reject, such as `"sources": false`, a warning. With nothing to publish it passes in silence.
+
 `jpm maven-publish` with one repository configured publishes there; with several, name one
 (`jpm maven-publish faststats`, or `--repository faststats`, which the `publish` alias takes as well:
 `jpm publish --repository faststats`). `jpm maven-publish https://repo.example.com/releases` publishes to a URL
@@ -132,7 +141,7 @@ Credentials never go in `project.jsonc` or `maven-publish.jsonc`. They come from
 
 Maven Central requires a description, url, license, developers, scm, sources, javadoc and signatures, and
 release versions. `jpm maven-publish central` checks all of them before building anything and says what is
-missing. It uploads every module as one deployment, then waits for the Portal to validate and publish it
+missing, and `jpm check` does too when a repository has `"type": "central"`. It uploads every module as one deployment, then waits for the Portal to validate and publish it
 (`--no-wait` returns right after the upload).
 
 ## Options
