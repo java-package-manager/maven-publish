@@ -42,9 +42,9 @@ English). Only `maven-metadata.xml` changes, since it records when a version was
 Release versions are never overwritten. `-SNAPSHOT` versions go to the repository's `"snapshots"` URL
 when one is set.
 
-Modules without a `"group"`, or with `"skip": true`, are passed over in silence, also when named with
-`--module`: on the `publish` alias they may be another extension's (a Minecraft plugin for mc-publish). When there is
-nothing to publish, `jpm maven-publish` exits 0 without output.
+Modules without a `"group"`, with `"skip": true`, or without a `maven-publish.jsonc` of their own in a workspace
+whose root has none, are passed over in silence, also when named with `--module`: on the `publish` alias they may
+be another extension's (a Minecraft plugin for mc-publish). When there is nothing to publish, `jpm maven-publish` exits 0 without output.
 
 ## Configuration
 
@@ -71,7 +71,7 @@ For completion and checks in IDEs, add the schema of the version you use. With j
 declares it as the schema of `maven-publish.jsonc`:
 
 ```jsonc
-"$schema": "https://raw.githubusercontent.com/java-package-manager/maven-publish/0.9.0/maven-publish.schema.json"
+"$schema": "https://raw.githubusercontent.com/java-package-manager/maven-publish/0.9.1/maven-publish.schema.json"
 ```
 
 ```jsonc

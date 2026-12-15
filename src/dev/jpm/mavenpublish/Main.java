@@ -39,7 +39,8 @@ public final class Main {
               --repository <name>  The same, as an option (the publish alias takes options only)
               --local           Publish to the local Maven repository (~/.m2/repository)
               --module <name>   Publish only this module (repeatable); default: every module with a "group".
-                                Modules without a "group", or with "skip": true, are passed over
+                                Modules without a "group", with "skip": true, or without
+                                settings of their own when the root has none, are passed over
               --dry-run         Build everything into .cache/maven-publish/ and show what would be uploaded
               --no-sources      Leave out the sources jar
               --javadoc         Add the javadoc jar (default: for Maven Central only)
@@ -342,9 +343,9 @@ public final class Main {
     /**
      * The modules to publish: those named with --module, else every module with a group that is not skipped. In a
      * workspace whose root has no maven-publish.jsonc, but where some modules have their own, only those are published.
-     * Modules without a group, or skipped, are left out in silence, also when named with --module: on the
-     * {@code publish} alias another extension may publish them, and an action with nothing to do says nothing (jpm's
-     * ADR 0023). Empty when there is nothing to do.
+     * Modules without a group, skipped, or without settings of their own there, are left out in silence, also when
+     * named with --module: on the {@code publish} alias another extension may publish them, and an action with
+     * nothing to do says nothing (jpm's ADR 0023). Empty when there is nothing to do.
      */
     static List<Project.Module> select(Project project, Options o) {
         List<Project.Module> out = new ArrayList<>();
@@ -352,7 +353,7 @@ public final class Main {
             for (String n : o.modules()) {
                 Project.Module m = project.module(n);
                 if (m == null) throw new PublishException("No module named \"" + n + "\"");
-                if (m.groupId() == null || Boolean.TRUE.equals(m.settings().get("skip")) || out.contains(m)) continue;
+                if (!publishable(project, m) || out.contains(m)) continue;
                 out.add(m);
             }
             List<Project.Module> all = new ArrayList<>(out);
@@ -374,10 +375,15 @@ public final class Main {
      * The modules a run without --module publishes.
      */
     private static List<Project.Module> releasable(Project project) {
-        return project.modules().stream()
-                .filter(m -> !Boolean.TRUE.equals(m.settings().get("skip")) && m.groupId() != null)
-                .filter(m -> !onlyConfigured(project) || m.ownSettings())
-                .toList();
+        return project.modules().stream().filter(m -> publishable(project, m)).toList();
+    }
+
+    /**
+     * Whether maven-publish has something to do for a module, named with --module or not.
+     */
+    private static boolean publishable(Project project, Project.Module m) {
+        return m.groupId() != null && !Boolean.TRUE.equals(m.settings().get("skip"))
+                && (!onlyConfigured(project) || m.ownSettings());
     }
 
     /**

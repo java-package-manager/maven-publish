@@ -22,9 +22,9 @@ Status: accepted
   group and artifact id are refused, even when their versions differ or `--module` publishes only one of them,
   since jpm-changeset publishes modules one at a time (`Main`).
 - maven-publish shares jpm's `publish` alias with other extensions (jpm's ADR 0023), and jpm-changeset runs
-  `jpm publish --module <name>` for every module it releases. A module without a group, or with `"skip": true`,
-  is therefore passed over in silence, also when named with `--module`, and a call with nothing to publish exits 0
-  without output: the module may be another extension's. A module name that does not exist is still an error
-  (`Main.select`).
+  `jpm publish --module <name>` for every module it releases. A module without a group, with `"skip": true`,
+  or that ADR 0004 leaves out for having no settings of its own, is therefore passed over in silence, also when
+  named with `--module`, and a call with nothing to publish exits 0 without output: the module may be another
+  extension's. A module name that does not exist is still an error (`Main.select`).
 - jpm builds the project before running maven-publish (`"requires": ["build"]`), so maven-publish no longer runs
   `jpm build` itself and has no `--no-build`; it publishes the jars that build left in `dist/`.
