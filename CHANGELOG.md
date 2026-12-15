@@ -1,5 +1,11 @@
 # maven-publish
 
+## 0.9.2
+
+### Patch Changes
+
+- Releases come from changesets and are GitHub releases with `maven-publish.schema.json` attached, so the schema has a stable URL: `https://github.com/java-package-manager/maven-publish/releases/latest/download/maven-publish.schema.json`.
+
 ## 0.9.1
 
 ### Patch Changes
