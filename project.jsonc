@@ -2,7 +2,7 @@
 {
   "name": "maven-publish",
   "group": "dev.jpm",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "license": "MIT",
   "description": "Publish jpm projects to Maven repositories and Maven Central",
   "url": "https://github.com/java-package-manager/maven-publish",
