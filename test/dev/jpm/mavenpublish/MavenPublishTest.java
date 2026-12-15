@@ -80,7 +80,9 @@ class MavenPublishTest {
         assertEquals(List.of("api"), names(Main.select(p, o)));
         assertEquals("https://r.example/releases", ((Repository.Maven) Main.repository(p, o)).url);
         assertEquals(List.of("api", "impl"), names(Main.select(project(Map.of()), o)));
-        assertEquals(List.of("api", "impl"), names(Main.select(p, Main.parse(List.of("--module", "api", "--module", "impl")))));
+        assertEquals(List.of("api"), names(Main.select(p, Main.parse(List.of("--module", "api", "--module", "impl")))));
+        Main.Options impl = Main.parse(List.of("--module", "impl"));
+        assertEquals(List.of(), Main.select(p, impl), "jpm-changeset names every module it releases");
     }
 
     @Test

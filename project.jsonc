@@ -2,7 +2,7 @@
 {
   "name": "maven-publish",
   "group": "dev.jpm",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "license": "MIT",
   "description": "Publish jpm projects to Maven repositories and Maven Central",
   "url": "https://github.com/java-package-manager/maven-publish",
@@ -40,7 +40,7 @@
             "short": "-m",
             "argument": "module",
             "repeatable": true,
-            "description": "Publish only this module; modules without a \"group\", or with \"skip\": true, are passed over"
+            "description": "Publish only this module; modules maven-publish has nothing to do for (no \"group\", \"skip\": true, or no settings of their own when the root has none) are passed over"
           },
           "--dry-run": {
             "short": "-n",
