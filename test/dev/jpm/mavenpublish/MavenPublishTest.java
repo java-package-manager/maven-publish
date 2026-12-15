@@ -580,9 +580,9 @@ class MavenPublishTest {
     }
 
     @Test
-    void theReadmeLinksTheSchemaOfThisVersion() throws IOException {
-        Map<String, Object> manifest = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("project.jsonc")));
-        assertTrue(Files.readString(Path.of("README.md")).contains("/maven-publish/" + manifest.get("version") + "/maven-publish.schema.json"));
+    void theReadmeLinksTheSchemaOfTheLatestRelease() throws IOException {
+        assertTrue(Files.readString(Path.of("README.md")).contains(
+                "https://github.com/java-package-manager/maven-publish/releases/latest/download/maven-publish.schema.json"));
     }
 
     private static List<Settings.Problem> checkSettings(Path dir, String text) throws IOException {
