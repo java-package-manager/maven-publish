@@ -44,7 +44,9 @@ when one is set.
 
 Modules without a `"group"`, with `"skip": true`, or without a `maven-publish.jsonc` of their own in a workspace
 whose root has none, are passed over in silence, also when named with `--module`: on the `publish` alias they may
-be another extension's (a Minecraft plugin for mc-publish). When there is nothing to publish, `jpm maven-publish` exits 0 without output.
+be another extension's (a Minecraft plugin for mc-publish). When there is nothing to publish, `jpm maven-publish` exits 0 without output; when no extension on `jpm publish` has
+anything to do, jpm exits 3 (nothing to do), which `jpm changeset publish` takes as "do not tag this module".
+maven-publish never exits 3 itself.
 
 ## Configuration
 
