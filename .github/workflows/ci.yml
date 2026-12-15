@@ -1,51 +1,35 @@
 name: CI
 
+# Every commit to main and every pull request runs the full check, once. Releases come from changesets only (the
+# release job); nothing else creates tags.
 on:
-  # Tags are not pushed by hand: CI creates them when the version changes (see the version job).
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
-jobs:
-  # Runs first and decides whether this run releases (outputs.release): the main branch has a version in
-  # project.jsonc that has no tag yet, so CI tags this commit once the tests pass.
-  version:
-    name: version
-    runs-on: ubuntu-latest
-    outputs:
-      release: ${{ steps.decide.outputs.release }}
-      version: ${{ steps.decide.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Decide whether to release
-        id: decide
-        run: |
-          version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' project.jsonc | head -n 1)
-          release=false
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = "refs/heads/${{ github.event.repository.default_branch }}" ] && \
-             ! git ls-remote --exit-code --tags origin "refs/tags/$version" >/dev/null; then
-            release=true
-            echo "::notice::$version has no release yet: releasing it"
-          fi
-          echo "release=$release" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Release: $release ($version)"
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+jobs:
   test:
-    needs: version
     runs-on: ubuntu-latest
     steps:
+      # the whole history, so `jpm changeset status --check` (part of `jpm check`) can compare with origin/main
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # maven-publish talks to jpm over its protocol (`jpm api`) and declares itself in "extension" (jpm 0.23.0 or newer)
       - uses: java-package-manager/setup-jpm@v1
         with:
           java: "21"
 
-      # every check, jpm-format's formatting and lint among them, then the tests
+      # every check of jpm and its extensions (jpm-format's formatting and lint, every change has a changeset),
+      # then the tests
       - name: Check
         run: jpm check --frozen
 
@@ -71,26 +55,41 @@ jobs:
           grep -q '<artifactId>demo</artifactId>' "$base.pom"
           grep -q "<version>1.0.0</version>" "$repo/dev/example/demo/maven-metadata.xml"
 
-  # jpm installs extensions from their Git source, so a release is just a tag: it is what
+  # jpm-changeset: while changesets are pending, keep a "Version" pull request with the bumped version and
+  # CHANGELOG.md; once it is merged, tag the commit and create a GitHub release with the changelog entry and the
+  # schema. jpm installs extensions from their Git source, so the tag is the release: it is what
   # `jpm add -g github:java-package-manager/maven-publish` resolves (^<version>) instead of the main branch.
-  tag:
-    name: tag
-    if: needs.version.outputs.release == 'true'
-    needs: [version, test]
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - name: Tag this commit with its version
+      - uses: java-package-manager/setup-jpm@v1
+        with:
+          java: "21"
+
+      # The GitHub App pushes the version branch and opens its pull request: GitHub starts no workflows for either
+      # when they come from the default token
+      - id: changeset
+        uses: java-package-manager/changeset-action@v1
+        with:
+          app-client-id: ${{ vars.CHANGESET_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.CHANGESET_APP_PRIVATE_KEY }}
+
+      # gives the schema a stable URL: releases/latest/download/maven-publish.schema.json
+      - name: Attach the schema to the release
+        if: steps.changeset.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ steps.changeset.outputs.tags }}
         run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then
-            echo "::notice::$VERSION is already tagged"
-            exit 0
-          fi
-          git tag "$VERSION" "$GITHUB_SHA"
-          git push origin "refs/tags/$VERSION"
-          echo "::notice::tagged $GITHUB_SHA as $VERSION"
+          for tag in $TAGS; do
+            gh release upload "$tag" maven-publish.schema.json --clobber
+          done

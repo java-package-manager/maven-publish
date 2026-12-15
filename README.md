@@ -66,12 +66,12 @@ a module's own `maven-publish.jsonc` overrides it key by key (`"javadoc"` is mer
 `maven-publish.jsonc` but some modules have their own, only those modules are published, and the repositories
 come from their files.
 
-For completion and checks in IDEs, add the schema of the version you use. With jpm 0.26.0 or newer, the
+For completion and checks in IDEs, add the schema. With jpm 0.26.0 or newer, the
 [jpm plugin](https://github.com/java-package-manager/jpm-intellij) finds it without the line, since maven-publish
 declares it as the schema of `maven-publish.jsonc`:
 
 ```jsonc
-"$schema": "https://raw.githubusercontent.com/java-package-manager/maven-publish/0.9.1/maven-publish.schema.json"
+"$schema": "https://github.com/java-package-manager/maven-publish/releases/latest/download/maven-publish.schema.json"
 ```
 
 ```jsonc
@@ -171,9 +171,11 @@ JPM_EXE=jpm JPM_PROJECT_DIR=/path/to/a/project jpm start -- --dry-run   # after 
 
 ## Releasing
 
-Change `"version"` in `project.jsonc` and push to `main`: once the tests pass, CI tags that commit with
-the version (plain, no `v` prefix). jpm builds extensions from their source, so the tag is the release:
-`jpm add -g github:java-package-manager/maven-publish` installs the newest tag, and `jpm update -g` moves to newer ones
+Releases come from changesets: `jpm changeset` adds one to a pull request, and once merged, CI keeps a
+*Version* pull request with the new version and `CHANGELOG.md`. Merging it tags the commit with the version (plain,
+no `v` prefix) and creates a GitHub release with `maven-publish.schema.json`, for its stable URL. jpm builds
+extensions from their source, so the tag is the release: `jpm add -g github:java-package-manager/maven-publish`
+installs the newest tag, and `jpm update -g` moves to newer ones
 (`jpm update -g --latest` past the installed range, e.g. from 0.x to 1.0).
 
 ## License

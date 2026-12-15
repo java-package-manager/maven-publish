@@ -26,5 +26,7 @@ JPM_EXE=jpm JPM_PROJECT_DIR=/path/to/a/project jpm start -- --dry-run   # after 
 ## Workflow and releases
 
 - One local branch per change; the tests pass before it is merged into `main`; `main` is pushed once.
-- Change `"version"` in `project.jsonc` and push to `main`: once the tests pass, CI tags that commit with
-  the version. jpm builds extensions from source, so the tag is the release.
+- Each change that users notice comes with a changeset (`jpm changeset`); `jpm check` fails without one.
+- Once merged into `main`, CI keeps a *Version* pull request with the new version and `CHANGELOG.md`. Merging
+  it tags the commit (jpm builds extensions from source, so the tag is the release) and creates a GitHub
+  release with `maven-publish.schema.json`, for its stable URL.

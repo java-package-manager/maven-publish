@@ -7,10 +7,11 @@ Facts for AI agents working on maven-publish (`jpm maven-publish`, also on the `
 
 | What | Command |
 |---|---|
-| Checks (jpm-format's formatting and lint among them), then the tests, as CI runs them | `jpm check` |
+| Checks (jpm-format's formatting and lint, changesets), then the tests, as CI runs them | `jpm check` |
 | Tests | `jpm test` |
 | Format | `jpm format` |
 | Build | `jpm build` |
+| Changeset for a change | `jpm changeset` |
 | Dry run on a project (after `jpm build` there: jpm builds before the command, `jpm start` does not) | `JPM_EXE=jpm JPM_PROJECT_DIR=<project> jpm start -- --dry-run` |
 
 ## Where things live
@@ -33,5 +34,5 @@ Facts for AI agents working on maven-publish (`jpm maven-publish`, also on the `
 
 ## Done means
 
-`jpm check` (which includes the comment lint) passes, the README describes user-facing changes, and the commit message
-says what changed and why.
+`jpm check` (which includes the comment lint) passes, the README describes user-facing changes, a changeset describes
+them, and the commit message says what changed and why.
