@@ -70,8 +70,7 @@ public final class Main {
               JPM_SIGNING_KEY_FILE                              armored private key to import (CI)
             """;
 
-    private Main() {
-    }
+    private Main() {}
 
     static void step(String verb, String msg) {
         System.err.println(String.format("%12s", verb) + " " + msg);
@@ -99,9 +98,15 @@ public final class Main {
     /**
      * Options of one run.
      */
-    record Options(String repository, boolean local, List<String> modules, boolean dryRun,
-                   boolean sources, Boolean javadoc, Boolean sign, boolean waitForCentral) {
-    }
+    record Options(
+            String repository,
+            boolean local,
+            List<String> modules,
+            boolean dryRun,
+            boolean sources,
+            Boolean javadoc,
+            Boolean sign,
+            boolean waitForCentral) {}
 
     /**
      * The project, from the jpm that runs this extension, over jpm's protocol ({@code jpm api}).
@@ -200,7 +205,8 @@ public final class Main {
             if (central) {
                 List<String> missing = Pom.centralProblems(m).stream().map(Pom.Missing::what).toList();
                 if (!missing.isEmpty()) {
-                    throw new PublishException(m.name() + " is missing what Maven Central requires:\n  - " + String.join("\n  - ", missing));
+                    throw new PublishException(m.name()
+                            + " is missing what Maven Central requires:\n  - " + String.join("\n  - ", missing));
                 }
             }
             uploads.add(stage(project, m, o, central, staging));
@@ -262,12 +268,15 @@ public final class Main {
             files.put(dirInRepo + base + "-javadoc.jar", doc);
         }
         Path module = work.resolve(base + ".module");
-        Artifacts.write(module, GradleModule.write(m, Pom.dependencies(project, m), new GradleModule.Files(jar, src, doc))
-                .getBytes(StandardCharsets.UTF_8));
+        Artifacts.write(
+                module,
+                GradleModule.write(m, Pom.dependencies(project, m), new GradleModule.Files(jar, src, doc))
+                        .getBytes(StandardCharsets.UTF_8));
         files.put(dirInRepo + base + ".module", module);
         boolean sign = o.sign() != null ? o.sign() : m.settings().get("sign") instanceof Boolean b ? b : central;
-        if (central && !sign) throw new PublishException("Maven Central requires signatures; drop "
-                + (o.sign() != null ? "--no-sign" : "\"sign\": false from " + Project.FILE));
+        if (central && !sign)
+            throw new PublishException("Maven Central requires signatures; drop "
+                    + (o.sign() != null ? "--no-sign" : "\"sign\": false from " + Project.FILE));
         if (sign) {
             List<Path> signed = new ArrayList<>(files.values());
             List<Path> ascs = Artifacts.sign(signed, staging);
@@ -305,13 +314,14 @@ public final class Main {
         Object cfg0 = repos.get(name);
         if (cfg0 == null) {
             if (name.equals("central")) return new Repository.Central("central", null, null, o.waitForCentral());
-            throw new PublishException("No repository named \"" + name + "\""
-                    + (repos.isEmpty() ? "" : "; configured: " + String.join(", ", repos.keySet())));
+            throw new PublishException("No repository named \"" + name
+                    + "\"" + (repos.isEmpty() ? "" : "; configured: " + String.join(", ", repos.keySet())));
         }
         Map<String, Object> cfg = (Map<String, Object>) cfg0;
         String type = String.valueOf(cfg.getOrDefault("type", "maven"));
         if (type.equals("central")) {
-            return new Repository.Central(name, (String) cfg.get("url"), (String) cfg.get("publishingType"), o.waitForCentral());
+            return new Repository.Central(
+                    name, (String) cfg.get("url"), (String) cfg.get("publishingType"), o.waitForCentral());
         }
         String url = (String) cfg.get("url");
         boolean snapshots = select(project, o).stream().anyMatch(Project.Module::snapshot);
@@ -332,8 +342,9 @@ public final class Main {
                 if (before == null) {
                     from.put(e.getKey(), m.name());
                 } else if (!before.equals(e.getValue())) {
-                    throw new PublishException("Repository \"" + e.getKey() + "\" is configured differently by "
-                            + from.get(e.getKey()) + " and " + m.name() + "; give it the same settings, or publish them apart (--module)");
+                    throw new PublishException("Repository \"" + e.getKey()
+                            + "\" is configured differently by " + from.get(e.getKey()) + " and " + m.name()
+                            + "; give it the same settings, or publish them apart (--module)");
                 }
             }
         }
@@ -357,7 +368,8 @@ public final class Main {
                 out.add(m);
             }
             List<Project.Module> all = new ArrayList<>(out);
-            for (Project.Module m : releasable(project)) if (!all.contains(m)) all.add(m);
+            for (Project.Module m : releasable(project))
+                if (!all.contains(m)) all.add(m);
             distinct(all);
             return out;
         }
@@ -367,7 +379,8 @@ public final class Main {
     }
 
     private static boolean onlyConfigured(Project project) {
-        return project.workspace() && project.settings().isEmpty()
+        return project.workspace()
+                && project.settings().isEmpty()
                 && project.modules().stream().anyMatch(Project.Module::ownSettings);
     }
 
@@ -382,7 +395,8 @@ public final class Main {
      * Whether maven-publish has something to do for a module, named with --module or not.
      */
     private static boolean publishable(Project project, Project.Module m) {
-        return m.groupId() != null && !Boolean.TRUE.equals(m.settings().get("skip"))
+        return m.groupId() != null
+                && !Boolean.TRUE.equals(m.settings().get("skip"))
                 && (!onlyConfigured(project) || m.ownSettings());
     }
 

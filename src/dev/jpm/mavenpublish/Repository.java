@@ -1,5 +1,7 @@
 package dev.jpm.mavenpublish;
 
+import dev.jpm.api.json.Jsonc;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.ProxySelector;
@@ -17,6 +19,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +37,7 @@ abstract class Repository {
     /**
      * One module's files: path inside the repository (group/artifact/version/file) to local file.
      */
-    record Upload(Project.Module module, Map<String, Path> files) {
-    }
+    record Upload(Project.Module module, Map<String, Path> files) {}
 
     final String id;
 
@@ -65,7 +67,7 @@ abstract class Repository {
             pass = env("MAVEN_PUBLISH_PASSWORD");
         }
         if (user == null && pass == null) return null;
-        return new String[]{user == null ? "" : user, pass == null ? "" : pass};
+        return new String[] {user == null ? "" : user, pass == null ? "" : pass};
     }
 
     private static String env(String k) {
@@ -79,8 +81,11 @@ abstract class Repository {
     }
 
     static HttpClient http() {
-        return HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
-                .proxy(ProxySelector.getDefault()).connectTimeout(Duration.ofSeconds(30)).build();
+        return HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .proxy(ProxySelector.getDefault())
+                .connectTimeout(Duration.ofSeconds(30))
+                .build();
     }
 
     /**
@@ -105,7 +110,10 @@ abstract class Repository {
             this.url = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
             this.http = this.url.startsWith("file:") ? null : http();
             String[] c = credentials(id);
-            this.auth = c == null ? null : "Basic " + Base64.getEncoder().encodeToString((c[0] + ":" + c[1]).getBytes(StandardCharsets.UTF_8));
+            this.auth = c == null
+                    ? null
+                    : "Basic "
+                            + Base64.getEncoder().encodeToString((c[0] + ":" + c[1]).getBytes(StandardCharsets.UTF_8));
         }
 
         @Override
@@ -117,14 +125,18 @@ abstract class Repository {
         void publish(List<Upload> uploads) {
             for (Upload u : uploads) {
                 Project.Module m = u.module();
-                Snapshot snap = m.snapshot() && !replaceable ? Snapshot.next(m, get(versionPath(m) + "/maven-metadata.xml"), ZonedDateTime.now(ZoneOffset.UTC)) : null;
+                Snapshot snap = m.snapshot() && !replaceable
+                        ? Snapshot.next(
+                                m, get(versionPath(m) + "/maven-metadata.xml"), ZonedDateTime.now(ZoneOffset.UTC))
+                        : null;
                 for (Map.Entry<String, Path> f : u.files().entrySet()) {
                     byte[] data = Artifacts.read(f.getValue());
                     String path = f.getKey();
                     if (snap != null) {
                         path = snap.rename(path);
                         if (path.endsWith(".module"))
-                            data = snap.rewriteModule(new String(data, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+                            data = snap.rewriteModule(new String(data, StandardCharsets.UTF_8))
+                                    .getBytes(StandardCharsets.UTF_8);
                     }
                     put(path, data, true);
                     if (!f.getKey().endsWith(".asc")) {
@@ -151,8 +163,12 @@ abstract class Repository {
         void updateMetadata(Project.Module m) {
             String path = groupPath(m) + "/maven-metadata.xml";
             byte[] existing = get(path);
-            String xml = Metadata.merge(existing == null ? null : new String(existing, StandardCharsets.UTF_8), m.groupId(), m.artifactId(),
-                    m.version(), ZonedDateTime.now(ZoneOffset.UTC));
+            String xml = Metadata.merge(
+                    existing == null ? null : new String(existing, StandardCharsets.UTF_8),
+                    m.groupId(),
+                    m.artifactId(),
+                    m.version(),
+                    ZonedDateTime.now(ZoneOffset.UTC));
             byte[] data = xml.getBytes(StandardCharsets.UTF_8);
             put(path, data, false);
             for (Map.Entry<String, String> c : Artifacts.checksums(data).entrySet()) {
@@ -165,13 +181,16 @@ abstract class Repository {
                 Path p = Path.of(URI.create(url + "/" + path));
                 return Files.exists(p) ? Artifacts.read(p) : null;
             }
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url + "/" + path)).timeout(Duration.ofMinutes(2)).GET();
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url + "/" + path))
+                    .timeout(Duration.ofMinutes(2))
+                    .GET();
             if (auth != null) b.header("Authorization", auth);
             try {
                 HttpResponse<byte[]> r = http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
                 if (r.statusCode() == 404) return null;
                 if (r.statusCode() / 100 != 2)
-                    throw new PublishException("GET " + url + "/" + path + " failed: HTTP " + r.statusCode() + hint(r.statusCode()));
+                    throw new PublishException(
+                            "GET " + url + "/" + path + " failed: HTTP " + r.statusCode() + hint(r.statusCode()));
                 return r.body();
             } catch (IOException e) {
                 throw new PublishException("GET " + url + "/" + path + " failed: " + e.getMessage());
@@ -185,19 +204,21 @@ abstract class Repository {
             if (http == null) {
                 Path p = Path.of(URI.create(url + "/" + path));
                 if (immutable && !replaceable && Files.exists(p) && !path.contains("-SNAPSHOT")) {
-                    throw new PublishException(url + "/" + path + " already exists; published versions cannot be replaced");
+                    throw new PublishException(
+                            url + "/" + path + " already exists; published versions cannot be replaced");
                 }
                 Artifacts.write(p, data);
                 return;
             }
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url + "/" + path)).timeout(Duration.ofMinutes(10))
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url + "/" + path))
+                    .timeout(Duration.ofMinutes(10))
                     .PUT(HttpRequest.BodyPublishers.ofByteArray(data));
             if (auth != null) b.header("Authorization", auth);
             try {
                 HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
                 if (r.statusCode() / 100 != 2) {
-                    throw new PublishException("Upload of " + path + " to " + url + " failed: HTTP " + r.statusCode() + hint(r.statusCode())
-                            + (r.body().isBlank() ? "" : "\n" + r.body().strip()));
+                    throw new PublishException("Upload of " + path + " to " + url + " failed: HTTP " + r.statusCode()
+                            + hint(r.statusCode()) + (r.body().isBlank() ? "" : "\n" + r.body().strip()));
                 }
             } catch (IOException e) {
                 throw new PublishException("Upload of " + path + " to " + url + " failed: " + e.getMessage());
@@ -209,8 +230,9 @@ abstract class Repository {
 
         private String hint(int code) {
             return switch (code) {
-                case 401 ->
-                        auth == null ? " (no credentials: set " + credentialHint(id) + ")" : " (the credentials were refused)";
+                case 401 -> auth == null
+                        ? " (no credentials: set " + credentialHint(id) + ")"
+                        : " (the credentials were refused)";
                 case 403 -> " (these credentials may not publish here)";
                 case 409 -> " (the version may already be published; release versions cannot be replaced)";
                 default -> "";
@@ -223,7 +245,8 @@ abstract class Repository {
      */
     static Maven local() {
         String custom = System.getenv("MAVEN_PUBLISH_M2");
-        Path repo = custom != null && !custom.isBlank() ? Path.of(custom)
+        Path repo = custom != null && !custom.isBlank()
+                ? Path.of(custom)
                 : Path.of(System.getProperty("user.home"), ".m2", "repository");
         return new Maven("local", repo.toUri().toString(), true);
     }
@@ -262,8 +285,16 @@ abstract class Repository {
                             entry(z, written, f.getKey(), data);
                             if (!f.getKey().endsWith(".asc")) {
                                 Map<String, String> sums = Artifacts.checksums(data);
-                                entry(z, written, f.getKey() + ".md5", sums.get("md5").getBytes(StandardCharsets.UTF_8));
-                                entry(z, written, f.getKey() + ".sha1", sums.get("sha1").getBytes(StandardCharsets.UTF_8));
+                                entry(
+                                        z,
+                                        written,
+                                        f.getKey() + ".md5",
+                                        sums.get("md5").getBytes(StandardCharsets.UTF_8));
+                                entry(
+                                        z,
+                                        written,
+                                        f.getKey() + ".sha1",
+                                        sums.get("sha1").getBytes(StandardCharsets.UTF_8));
                             }
                         }
                     }
@@ -285,12 +316,13 @@ abstract class Repository {
         void publish(List<Upload> uploads) {
             String[] c = credentials(id);
             if (c == null) {
-                throw new PublishException("Publishing to Maven Central needs a Central Portal user token: set " + credentialHint(id)
-                        + " (generate one at " + url + "/account)");
+                throw new PublishException("Publishing to Maven Central needs a Central Portal user token: set "
+                        + credentialHint(id) + " (generate one at " + url + "/account)");
             }
             String token = Base64.getEncoder().encodeToString((c[0] + ":" + c[1]).getBytes(StandardCharsets.UTF_8));
             if (bundle == null) throw new IllegalStateException("bundle not built");
-            String name = uploads.get(0).module().coordinates() + (uploads.size() > 1 ? " (+" + (uploads.size() - 1) + ")" : "");
+            String name = uploads.get(0).module().coordinates()
+                    + (uploads.size() > 1 ? " (+" + (uploads.size() - 1) + ")" : "");
             String boundary = "jpm-" + UUID.randomUUID();
             byte[] body = multipart(boundary, "bundle", bundle.getFileName().toString(), Artifacts.read(bundle));
             String uploadUrl = url + "/api/v1/publisher/upload?publishingType=" + publishingType
@@ -298,14 +330,19 @@ abstract class Repository {
             HttpClient http = http();
             String deployment;
             try {
-                HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(uploadUrl)).timeout(Duration.ofMinutes(15))
-                        .header("Authorization", "Bearer " + token)
-                        .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                        .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofString());
+                HttpResponse<String> r = http.send(
+                        HttpRequest.newBuilder(URI.create(uploadUrl))
+                                .timeout(Duration.ofMinutes(15))
+                                .header("Authorization", "Bearer " + token)
+                                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                                .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
                 if (r.statusCode() / 100 != 2) {
                     throw new PublishException("Maven Central refused the upload: HTTP " + r.statusCode()
-                            + (r.statusCode() == 401 ? " (check the Central Portal token in " + credentialHint(id) + ")" : "")
-                            + (r.body().isBlank() ? "" : "\n" + r.body().strip()));
+                            + (r.statusCode() == 401
+                                    ? " (check the Central Portal token in " + credentialHint(id) + ")"
+                                    : "") + (r.body().isBlank() ? "" : "\n" + r.body().strip()));
                 }
                 deployment = r.body().strip();
             } catch (IOException e) {
@@ -320,18 +357,22 @@ abstract class Repository {
             for (int i = 0; i < 180; i++) {
                 try {
                     Thread.sleep(i == 0 ? 3000 : 10000);
-                    HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url + "/api/v1/publisher/status?id="
-                            + URLEncoder.encode(deployment, StandardCharsets.UTF_8))).timeout(Duration.ofMinutes(1))
-                            .header("Authorization", "Bearer " + token)
-                            .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+                    HttpResponse<String> r = http.send(
+                            HttpRequest.newBuilder(URI.create(url + "/api/v1/publisher/status?id="
+                                    + URLEncoder.encode(deployment, StandardCharsets.UTF_8)))
+                                    .timeout(Duration.ofMinutes(1))
+                                    .header("Authorization", "Bearer " + token)
+                                    .POST(HttpRequest.BodyPublishers.noBody())
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
                     if (r.statusCode() / 100 != 2) continue;
-                    Map<String, Object> s = Project.map(dev.jpm.api.json.Jsonc.parse(r.body()));
+                    Map<String, Object> s = Project.map(Jsonc.parse(r.body()));
                     String now = String.valueOf(s.get("deploymentState"));
                     if (!now.equals(state)) Main.step("Central", now.toLowerCase());
                     state = now;
                     switch (now) {
-                        case "FAILED" ->
-                                throw new PublishException("Maven Central rejected the deployment:\n" + errors(s.get("errors")));
+                        case "FAILED" -> throw new PublishException(
+                                "Maven Central rejected the deployment:\n" + errors(s.get("errors")));
                         case "PUBLISHED" -> {
                             return;
                         }
@@ -341,11 +382,9 @@ abstract class Repository {
                                 return;
                             }
                         }
-                        default -> {
-                        }
+                        default -> {}
                     }
-                } catch (IOException ignored) {
-                } catch (InterruptedException e) {
+                } catch (IOException ignored) {} catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
                 }
@@ -378,37 +417,50 @@ abstract class Repository {
      * A unique snapshot upload, as {@code mvn deploy} makes: files are named {@code <artifact>-<base>-<timestamp>-<build>}
      * and the version's maven-metadata.xml lists them, so repositories that refuse redeploys take every build.
      */
-    record Snapshot(String artifact, String group, String version, String value, String timestamp, int build,
-                    String updated) {
+    record Snapshot(
+            String artifact, String group, String version, String value, String timestamp, int build, String updated) {
         static Snapshot next(Project.Module m, byte[] existing, ZonedDateTime now) {
             int build = 0;
             if (existing != null) {
-                Matcher b = Pattern.compile("<buildNumber>\\s*(\\d+)\\s*</buildNumber>").matcher(new String(existing, StandardCharsets.UTF_8));
+                Matcher b = Pattern.compile("<buildNumber>\\s*(\\d+)\\s*</buildNumber>")
+                        .matcher(new String(existing, StandardCharsets.UTF_8));
                 if (b.find()) build = Integer.parseInt(b.group(1));
             }
             String ts = now.format(DateTimeFormatter.ofPattern("yyyyMMdd.HHmmss"));
             String base = m.version().substring(0, m.version().length() - "-SNAPSHOT".length());
-            return new Snapshot(m.artifactId(), m.groupId(), m.version(), base + "-" + ts + "-" + (build + 1), ts, build + 1,
+            return new Snapshot(
+                    m.artifactId(),
+                    m.groupId(),
+                    m.version(),
+                    base + "-" + ts + "-" + (build + 1),
+                    ts,
+                    build + 1,
                     now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
         }
 
         String rename(String path) {
             int slash = path.lastIndexOf('/');
             String file = path.substring(slash + 1), prefix = artifact + "-" + version;
-            return file.startsWith(prefix) ? path.substring(0, slash + 1) + artifact + "-" + value + file.substring(prefix.length()) : path;
+            return file.startsWith(prefix)
+                    ? path.substring(0, slash + 1) + artifact + "-" + value + file.substring(prefix.length())
+                    : path;
         }
 
         String rewriteModule(String json) {
             return json.replace("\"" + artifact + "-" + version, "\"" + artifact + "-" + value);
         }
 
-        String metadata(java.util.Collection<String> paths) {
-            StringBuilder x = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<metadata modelVersion=\"1.1.0\">\n");
+        String metadata(Collection<String> paths) {
+            StringBuilder x = new StringBuilder(
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<metadata modelVersion=\"1.1.0\">\n");
             x.append("  <groupId>").append(Pom.xml(group)).append("</groupId>\n");
             x.append("  <artifactId>").append(Pom.xml(artifact)).append("</artifactId>\n");
             x.append("  <version>").append(Pom.xml(version)).append("</version>\n");
-            x.append("  <versioning>\n    <snapshot>\n      <timestamp>").append(timestamp).append("</timestamp>\n      <buildNumber>")
-                    .append(build).append("</buildNumber>\n    </snapshot>\n");
+            x.append("  <versioning>\n    <snapshot>\n      <timestamp>")
+                    .append(timestamp)
+                    .append("</timestamp>\n      <buildNumber>")
+                    .append(build)
+                    .append("</buildNumber>\n    </snapshot>\n");
             x.append("    <lastUpdated>").append(updated).append("</lastUpdated>\n    <snapshotVersions>\n");
             String prefix = artifact + "-" + version;
             for (String p : paths) {
@@ -436,8 +488,7 @@ abstract class Repository {
     }
 
     static final class Metadata {
-        private Metadata() {
-        }
+        private Metadata() {}
 
         private static final Pattern VERSION = Pattern.compile("<version>\\s*([^<\\s]+)\\s*</version>");
 
@@ -450,12 +501,14 @@ abstract class Repository {
                 int start = existing.indexOf("<versions>"), end = existing.indexOf("</versions>");
                 if (start >= 0 && end > start) {
                     Matcher m = VERSION.matcher(existing.substring(start, end));
-                    while (m.find()) if (!versions.contains(m.group(1))) versions.add(m.group(1));
+                    while (m.find())
+                        if (!versions.contains(m.group(1))) versions.add(m.group(1));
                 }
             }
             if (!versions.contains(version)) versions.add(version);
             String release = null;
-            for (String v : versions) if (!v.endsWith("-SNAPSHOT")) release = v;
+            for (String v : versions)
+                if (!v.endsWith("-SNAPSHOT")) release = v;
             StringBuilder x = new StringBuilder();
             x.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<metadata>\n");
             x.append("  <groupId>").append(Pom.xml(group)).append("</groupId>\n");
@@ -466,7 +519,9 @@ abstract class Repository {
             x.append("    <versions>\n");
             for (String v : versions) x.append("      <version>").append(Pom.xml(v)).append("</version>\n");
             x.append("    </versions>\n");
-            x.append("    <lastUpdated>").append(now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))).append("</lastUpdated>\n");
+            x.append("    <lastUpdated>")
+                    .append(now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")))
+                    .append("</lastUpdated>\n");
             x.append("  </versioning>\n</metadata>\n");
             return x.toString();
         }

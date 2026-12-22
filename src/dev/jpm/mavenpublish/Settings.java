@@ -15,8 +15,8 @@ import java.util.Map;
  * refuses settings with errors, and {@code jpm check} ({@link Check}) reports them with their lines.
  */
 final class Settings {
-    static final List<String> KEYS = List.of("$schema", "name", "group", "repositories", "developers", "scm", "sources",
-            "javadoc", "sign", "skip");
+    static final List<String> KEYS = List.of(
+            "$schema", "name", "group", "repositories", "developers", "scm", "sources", "javadoc", "sign", "skip");
     static final List<String> REPOSITORY_KEYS = List.of("type", "url", "snapshots", "publishingType");
     static final List<String> DEVELOPER_KEYS = List.of("id", "name", "email", "organization", "url");
     static final String COORDINATE = "[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*";
@@ -84,7 +84,8 @@ final class Settings {
         try {
             src = Files.readString(path);
         } catch (IOException e) {
-            return new Parsed(Map.of(), null, "", List.of(Problem.error("cannot be read: " + e.getMessage(), shown, null, null)));
+            return new Parsed(
+                    Map.of(), null, "", List.of(Problem.error("cannot be read: " + e.getMessage(), shown, null, null)));
         }
         Jsonc.Node node;
         try {
@@ -110,7 +111,10 @@ final class Settings {
      * Throws the errors among the problems, as publishing stops on them.
      */
     static void require(List<Problem> problems) {
-        List<String> errors = problems.stream().filter(Problem::error).map(Problem::toString).toList();
+        List<String> errors = problems.stream()
+                .filter(Problem::error)
+                .map(Problem::toString)
+                .toList();
         if (errors.size() == 1) throw new PublishException(errors.getFirst());
         if (!errors.isEmpty()) throw new PublishException(String.join("\n  ", errors));
     }
@@ -137,7 +141,10 @@ final class Settings {
     }
 
     private void unknown(String key, String where, Jsonc.Node parent, List<String> known) {
-        problems.add(Problem.error("unknown key \"" + key + "\"" + where, file, keyLine(parent, key),
+        problems.add(Problem.error(
+                "unknown key \"" + key + "\"" + where,
+                file,
+                keyLine(parent, key),
                 "it takes " + String.join(", ", known.stream().map(k -> "\"" + k + "\"").toList())));
     }
 
@@ -176,7 +183,9 @@ final class Settings {
 
     private void repositories(Object v, Jsonc.Node at) {
         if (!(v instanceof Map)) {
-            error("\"repositories\" must be an object of repositories by name", at,
+            error(
+                    "\"repositories\" must be an object of repositories by name",
+                    at,
                     "such as { \"myrepo\": { \"url\": \"https://...\" } }");
             return;
         }
@@ -241,7 +250,10 @@ final class Settings {
         }
         for (Map.Entry<String, Object> e : Project.map(v).entrySet()) {
             if (!e.getKey().equals("tags")) {
-                problems.add(Problem.error("unknown key \"" + e.getKey() + "\" in \"javadoc\"", file, keyLine(at, e.getKey()),
+                problems.add(Problem.error(
+                        "unknown key \"" + e.getKey() + "\" in \"javadoc\"",
+                        file,
+                        keyLine(at, e.getKey()),
                         "it takes \"tags\" (\"javadoc\": false turns javadoc off)"));
                 continue;
             }
@@ -251,9 +263,12 @@ final class Settings {
                 continue;
             }
             for (Map.Entry<String, Object> t : Project.map(e.getValue()).entrySet()) {
-                if (!t.getKey().matches("[A-Za-z][A-Za-z0-9_.-]*") || !(t.getValue() instanceof String s)
+                if (!t.getKey().matches("[A-Za-z][A-Za-z0-9_.-]*")
+                        || !(t.getValue() instanceof String s)
                         || !s.matches("[A-Za-z]+:[^\\r\\n]*\\S[^\\r\\n]*"))
-                    error("javadoc tag \"" + t.getKey() + "\" must be a tag name with \"placement:title\"", child(tat, t.getKey()),
+                    error(
+                            "javadoc tag \"" + t.getKey() + "\" must be a tag name with \"placement:title\"",
+                            child(tat, t.getKey()),
                             "such as \"apiNote\": \"a:API Note:\"");
             }
         }

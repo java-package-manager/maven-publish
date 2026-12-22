@@ -1,6 +1,7 @@
 package dev.jpm.mavenpublish;
 
 import dev.jpm.api.model.Classpaths;
+import dev.jpm.api.model.Package;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,20 +16,41 @@ import java.util.function.Function;
  * {@value #FILE} in the project's folder and in each module's.
  */
 record Project(Path dir, String name, boolean workspace, Map<String, Object> settings, List<Module> modules) {
-
     static final String FILE = "maven-publish.jsonc";
 
-    record Dependency(String key, String kind, String scope, String spec, String resolved, String group,
-                      String artifact, String classifier, String version, boolean runtimeOnly, List<String> exclude,
-                      boolean api) {
-    }
+    record Dependency(
+            String key,
+            String kind,
+            String scope,
+            String spec,
+            String resolved,
+            String group,
+            String artifact,
+            String classifier,
+            String version,
+            boolean runtimeOnly,
+            List<String> exclude,
+            boolean api) {}
 
-    record Module(String name, String group, String version, Path dir, String visibility, String description,
-                  String license, String url, List<Path> sourceDirs, List<Path> resourceDirs, Path jar, Path javaHome,
-                  Integer release,
-                  List<Dependency> dependencies, Map<String, Object> settings, List<Path> compileClasspath,
-                  List<String> compileModuleOptions, boolean ownSettings) {
-
+    record Module(
+            String name,
+            String group,
+            String version,
+            Path dir,
+            String visibility,
+            String description,
+            String license,
+            String url,
+            List<Path> sourceDirs,
+            List<Path> resourceDirs,
+            Path jar,
+            Path javaHome,
+            Integer release,
+            List<Dependency> dependencies,
+            Map<String, Object> settings,
+            List<Path> compileClasspath,
+            List<String> compileModuleOptions,
+            boolean ownSettings) {
         boolean snapshot() {
             return version.endsWith("-SNAPSHOT");
         }
@@ -80,8 +102,10 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
         return from(p, classpaths, Project::settings);
     }
 
-    static Project from(dev.jpm.api.model.Project p, Map<String, Classpaths> classpaths,
-                        Function<Path, Map<String, Object>> settingsIn) {
+    static Project from(
+            dev.jpm.api.model.Project p,
+            Map<String, Classpaths> classpaths,
+            Function<Path, Map<String, Object>> settingsIn) {
         Map<String, Object> rootSettings = validated(settingsIn, p.dir());
         List<Module> modules = new ArrayList<>();
         for (dev.jpm.api.model.Module m : p.modules()) {
@@ -96,8 +120,19 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
                         artifact = sib.name();
                     }
                 }
-                deps.add(new Dependency(d.key(), d.kind(), d.scope(), d.spec(), d.resolved(), group, artifact, d.classifier(), version,
-                        d.runtimeOnly(), d.exclude(), d.api()));
+                deps.add(new Dependency(
+                        d.key(),
+                        d.kind(),
+                        d.scope(),
+                        d.spec(),
+                        d.resolved(),
+                        group,
+                        artifact,
+                        d.classifier(),
+                        version,
+                        d.runtimeOnly(),
+                        d.exclude(),
+                        d.api()));
             }
             Map<String, Object> settings = new LinkedHashMap<>(rootSettings);
             if (!m.dir().equals(p.dir())) settings.remove("name");
@@ -108,15 +143,31 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
             List<Path> cp = new ArrayList<>();
             Classpaths c = classpaths.get(m.name());
             if (c != null) {
-                for (dev.jpm.api.model.Package pkg : c.compile()) {
+                for (Package pkg : c.compile()) {
                     if (pkg.classes() != null) cp.add(pkg.classes());
                     cp.addAll(pkg.jars());
                 }
             }
             List<String> moduleOptions = m.modulePath() == null ? null : m.modulePath().options();
-            modules.add(new Module(m.name(), m.group(), m.version(), m.dir(), m.visibility(), m.description(), m.license(), m.url(),
-                    List.copyOf(m.folders().sources()), List.copyOf(m.folders().resources()), m.jar(), m.jdk().home(), m.jdk().release(), deps,
-                    settings, cp, moduleOptions, !own.isEmpty()));
+            modules.add(new Module(
+                    m.name(),
+                    m.group(),
+                    m.version(),
+                    m.dir(),
+                    m.visibility(),
+                    m.description(),
+                    m.license(),
+                    m.url(),
+                    List.copyOf(m.folders().sources()),
+                    List.copyOf(m.folders().resources()),
+                    m.jar(),
+                    m.jdk().home(),
+                    m.jdk().release(),
+                    deps,
+                    settings,
+                    cp,
+                    moduleOptions,
+                    !own.isEmpty()));
         }
         return new Project(p.dir(), p.name(), p.workspace(), rootSettings, modules);
     }
@@ -170,7 +221,8 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
      * A module's dependency on another module of this workspace, by name.
      */
     Module module(String name) {
-        for (Module m : modules) if (m.name().equals(name)) return m;
+        for (Module m : modules)
+            if (m.name().equals(name)) return m;
         return null;
     }
 }

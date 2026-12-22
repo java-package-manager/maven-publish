@@ -1,6 +1,7 @@
 package dev.jpm.mavenpublish;
 
 import dev.jpm.api.json.Jsonc;
+import dev.jpm.api.model.Module;
 import dev.jpm.mavenpublish.Settings.Problem;
 
 import java.nio.charset.StandardCharsets;
@@ -20,8 +21,7 @@ import java.util.Map;
  * would reject the upload, a warning.
  */
 final class Check {
-    private Check() {
-    }
+    private Check() {}
 
     /**
      * Runs the check and writes its problems to {@code report} (jpm's {@code JPM_CHECK_PROBLEMS}), or prints them
@@ -58,7 +58,8 @@ final class Check {
         Path root = model.dir();
         Map<Path, Settings.Parsed> files = new LinkedHashMap<>();
         List<Path> dirs = new ArrayList<>(List.of(root));
-        for (dev.jpm.api.model.Module m : model.modules()) if (!dirs.contains(m.dir())) dirs.add(m.dir());
+        for (Module m : model.modules())
+            if (!dirs.contains(m.dir())) dirs.add(m.dir());
         List<Problem> out = new ArrayList<>();
         for (Path d : dirs) {
             Path file = d.resolve(Project.FILE);
@@ -88,8 +89,12 @@ final class Check {
                 out.add(Problem.error(e.getMessage(), null, null, null));
             }
         } else if (repositories.isEmpty()) {
-            out.add(Problem.warning("no repository is configured, so `jpm publish` has nowhere to publish to", null, null,
-                    "add \"repositories\" to " + Project.FILE + ", or publish with `jpm maven-publish <repository|url>` or --local"));
+            out.add(Problem.warning(
+                    "no repository is configured, so `jpm publish` has nowhere to publish to",
+                    null,
+                    null,
+                    "add \"repositories\" to " + Project.FILE
+                            + ", or publish with `jpm maven-publish <repository|url>` or --local"));
         }
 
         for (Project.Module m : modules) {
@@ -107,14 +112,21 @@ final class Check {
             boolean sign = o.sign() != null ? o.sign() : !Boolean.FALSE.equals(m.settings().get("sign"));
             if (!sign) {
                 Where at = at(root, files, m, "sign");
-                out.add(Problem.error(m.name() + ": Maven Central requires signatures, which \"sign\": false turns off",
-                        at.file(), at.line(), "drop it, or set it in the modules that are not published to Maven Central"));
+                out.add(Problem.error(
+                        m.name() + ": Maven Central requires signatures, which \"sign\": false turns off",
+                        at.file(),
+                        at.line(),
+                        "drop it, or set it in the modules that are not published to Maven Central"));
             }
             for (String jar : List.of("sources", "javadoc")) {
                 if (!Boolean.FALSE.equals(m.settings().get(jar))) continue;
                 Where at = at(root, files, m, jar);
-                out.add(Problem.warning(m.name() + ": Maven Central rejects releases without a " + jar + " jar, which \""
-                        + jar + "\": false leaves out", at.file(), at.line(), null));
+                out.add(Problem.warning(
+                        m.name() + ": Maven Central rejects releases without a " + jar + " jar, which \"" + jar
+                                + "\": false leaves out",
+                        at.file(),
+                        at.line(),
+                        null));
             }
         }
         return out;
@@ -123,8 +135,7 @@ final class Check {
     /**
      * A file relative to the project, and a line in it when known.
      */
-    private record Where(String file, Integer line) {
-    }
+    private record Where(String file, Integer line) {}
 
     /**
      * Where a module's setting comes from: its own file, else the root's, with the line of the key when it is set.
@@ -134,8 +145,7 @@ final class Check {
         Settings.Parsed rootFile = files.get(root);
         String ownName = shown(root, m.dir().resolve(Project.FILE)), rootName = shown(root, root.resolve(Project.FILE));
         if (own != null && own.values().containsKey(key)) return new Where(ownName, own.line(key));
-        if (rootFile != null && rootFile.values().containsKey(key))
-            return new Where(rootName, rootFile.line(key));
+        if (rootFile != null && rootFile.values().containsKey(key)) return new Where(rootName, rootFile.line(key));
         if (own != null) return new Where(ownName, null);
         return new Where(rootFile != null ? rootName : null, null);
     }
