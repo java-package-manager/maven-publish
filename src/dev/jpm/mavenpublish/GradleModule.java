@@ -19,14 +19,12 @@ import java.util.Map;
  * Gradle and jpm read it; Maven reads the POM.
  */
 final class GradleModule {
-    private GradleModule() {
-    }
+    private GradleModule() {}
 
     /**
      * The published jar, sources jar and javadoc jar, each null when not published.
      */
-    record Files(Path jar, Path sources, Path javadoc) {
-    }
+    record Files(Path jar, Path sources, Path javadoc) {}
 
     static String write(Project.Module m, List<Pom.Dep> deps, Files files) {
         List<Pom.Dep> api = new ArrayList<>();
@@ -43,7 +41,9 @@ final class GradleModule {
         x.append("    \"module\": ").append(str(m.artifactId())).append(",\n");
         x.append("    \"version\": ").append(str(m.version())).append(",\n");
         x.append("    \"attributes\": {\n");
-        x.append("      \"org.gradle.status\": ").append(str(m.snapshot() ? "integration" : "release")).append("\n");
+        x.append("      \"org.gradle.status\": ")
+                .append(str(m.snapshot() ? "integration" : "release"))
+                .append("\n");
         x.append("    }\n");
         x.append("  },\n");
         x.append("  \"variants\": [\n");
@@ -62,19 +62,20 @@ final class GradleModule {
 
     private static List<String[]> library(Project.Module m, String usage) {
         List<String[]> a = new ArrayList<>();
-        a.add(new String[]{"org.gradle.category", "library"});
-        a.add(new String[]{"org.gradle.dependency.bundling", "external"});
-        if (m.release() != null) a.add(new String[]{"org.gradle.jvm.version", m.release().toString()});
-        a.add(new String[]{"org.gradle.libraryelements", "jar"});
-        a.add(new String[]{"org.gradle.usage", usage});
+        a.add(new String[] {"org.gradle.category", "library"});
+        a.add(new String[] {"org.gradle.dependency.bundling", "external"});
+        if (m.release() != null) a.add(new String[] {"org.gradle.jvm.version", m.release().toString()});
+        a.add(new String[] {"org.gradle.libraryelements", "jar"});
+        a.add(new String[] {"org.gradle.usage", usage});
         return a;
     }
 
     private static List<String[]> docs(String type) {
-        return List.of(new String[]{"org.gradle.category", "documentation"},
-                new String[]{"org.gradle.dependency.bundling", "external"},
-                new String[]{"org.gradle.docstype", type},
-                new String[]{"org.gradle.usage", "java-runtime"});
+        return List.of(
+                new String[] {"org.gradle.category", "documentation"},
+                new String[] {"org.gradle.dependency.bundling", "external"},
+                new String[] {"org.gradle.docstype", type},
+                new String[] {"org.gradle.usage", "java-runtime"});
     }
 
     private static String variant(String name, List<String[]> attributes, List<Pom.Dep> deps, Path file) {
@@ -115,22 +116,28 @@ final class GradleModule {
         x.append("        {\n");
         x.append("          \"group\": ").append(str(d.group())).append(",\n");
         x.append("          \"module\": ").append(str(d.artifact())).append(",\n");
-        x.append("          \"version\": {\n            \"requires\": ").append(str(d.version())).append("\n          }");
+        x.append("          \"version\": {\n            \"requires\": ")
+                .append(str(d.version()))
+                .append("\n          }");
         if (!d.exclusions().isEmpty()) {
             List<String> ex = new ArrayList<>();
             for (String e : d.exclusions()) {
                 String[] ga = e.split(":", 2);
-                ex.add("            {\n              \"group\": " + str(ga[0]) + ",\n              \"module\": "
-                        + str(ga.length > 1 ? ga[1] : "*") + "\n            }");
+                ex.add("            {\n              \"group\": " + str(ga[0])
+                        + ",\n              \"module\": " + str(ga.length > 1 ? ga[1] : "*") + "\n            }");
             }
             x.append(",\n          \"excludes\": [\n").append(String.join(",\n", ex)).append("\n          ]");
         }
         if (d.classifier() != null) {
             x.append(",\n          \"thirdPartyCompatibility\": {\n            \"artifactSelector\": {\n")
-                    .append("              \"name\": ").append(str(d.artifact())).append(",\n")
+                    .append("              \"name\": ")
+                    .append(str(d.artifact()))
+                    .append(",\n")
                     .append("              \"type\": \"jar\",\n")
                     .append("              \"extension\": \"jar\",\n")
-                    .append("              \"classifier\": ").append(str(d.classifier())).append("\n")
+                    .append("              \"classifier\": ")
+                    .append(str(d.classifier()))
+                    .append("\n")
                     .append("            }\n          }");
         }
         x.append("\n        }");

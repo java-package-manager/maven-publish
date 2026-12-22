@@ -11,7 +11,7 @@ project through jpm's protocol (`jpm api`); its one dependency is jpm's client, 
 `https://repo.thenextlvl.net`).
 
 ```sh
-jpm add -g maven-publish        # github:java-package-manager/maven-publish
+jpm add maven-publish           # in the project; github:java-package-manager/maven-publish
 jpm maven-publish --help
 ```
 
@@ -176,9 +176,9 @@ JPM_EXE=jpm JPM_PROJECT_DIR=/path/to/a/project jpm start -- --dry-run   # after 
 Releases come from changesets: `jpm changeset` adds one to a pull request, and once merged, CI keeps a
 *Version* pull request with the new version and `CHANGELOG.md`. Merging it tags the commit with the version (plain,
 no `v` prefix) and creates a GitHub release with `maven-publish.schema.json`, for its stable URL. jpm builds
-extensions from their source, so the tag is the release: `jpm add -g github:java-package-manager/maven-publish`
-installs the newest tag, and `jpm update -g` moves to newer ones
-(`jpm update -g --latest` past the installed range, e.g. from 0.x to 1.0).
+extensions from their source, so the tag is the release: `jpm add maven-publish`
+installs the newest tag, and `jpm update` moves to newer ones
+(`jpm update --latest` past the declared range, e.g. from 0.x to 1.0).
 
 ## License
 

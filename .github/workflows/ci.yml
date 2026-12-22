@@ -58,7 +58,7 @@ jobs:
   # jpm-changeset: while changesets are pending, keep a "Version" pull request with the bumped version and
   # CHANGELOG.md; once it is merged, tag the commit and create a GitHub release with the changelog entry and the
   # schema. jpm installs extensions from their Git source, so the tag is the release: it is what
-  # `jpm add -g github:java-package-manager/maven-publish` resolves (^<version>) instead of the main branch.
+  # `jpm add github:java-package-manager/maven-publish` resolves (^<version>) instead of the main branch.
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test]

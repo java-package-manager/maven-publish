@@ -1,4 +1,4 @@
-// maven-publish: the `jpm maven-publish` extension, also on the `publish` alias. Install with `jpm add -g maven-publish`.
+// maven-publish: the `jpm maven-publish` extension, also on the `publish` alias. Install with `jpm add maven-publish`.
 {
   "name": "maven-publish",
   "group": "dev.jpm",
@@ -75,7 +75,7 @@
     "org.junit.jupiter:junit-jupiter": "5.11.4"
   },
   "extensions": {
-    "github:java-package-manager/jpm-changeset": "^0.8.0",
-    "github:java-package-manager/jpm-format": "^0.11.0"
+    "github:java-package-manager/jpm-changeset": "^0.10.0",
+    "github:java-package-manager/jpm-format": "^0.21.0"
   }
 }
