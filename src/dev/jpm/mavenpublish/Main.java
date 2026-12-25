@@ -5,7 +5,6 @@ import dev.jpm.api.client.JpmError;
 import dev.jpm.api.client.LoadOptions;
 import dev.jpm.api.model.Classpaths;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -70,7 +69,8 @@ public final class Main {
               JPM_SIGNING_KEY_FILE                              armored private key to import (CI)
             """;
 
-    private Main() {}
+    private Main() {
+    }
 
     static void step(String verb, String msg) {
         System.err.println(String.format("%12s", verb) + " " + msg);
@@ -106,16 +106,22 @@ public final class Main {
             boolean sources,
             Boolean javadoc,
             Boolean sign,
-            boolean waitForCentral) {}
+            boolean waitForCentral
+    ) {
+    }
 
     /**
      * The project, from the jpm that runs this extension, over jpm's protocol ({@code jpm api}).
      */
-    static Project load(String jpm, Path dir, boolean withClasspaths) {
+    static Project load(String jpm, Path dir, Options o) {
+        boolean withClasspaths = o.javadoc() == null || o.javadoc();
         try (JpmClient client = JpmClient.start(List.of(jpm, "api"), dir, Map.of(), "maven-publish", VERSION)) {
             dev.jpm.api.model.Project p = client.load(dir, LoadOptions.defaults());
             Map<String, Classpaths> cps = withClasspaths ? client.classpaths(dir, List.of()) : Map.of();
-            return Project.from(p, cps);
+            Project project = Project.from(p, cps, Map.of());
+            List<String> modules = select(project, o).stream().map(Project.Module::name).toList();
+            if (modules.isEmpty() || !client.supports("project/kotlin")) return project;
+            return Project.from(p, cps, client.kotlin(dir, modules));
         } catch (JpmError e) {
             throw new PublishException(e.getMessage());
         }
@@ -190,8 +196,7 @@ public final class Main {
         String jpm = env("JPM_EXE", "jpm");
         if (check) return Check.run(jpm, dir, o, System.getenv("JPM_CHECK_PROBLEMS"));
 
-        boolean wantJavadocAnywhere = o.javadoc() == null || o.javadoc();
-        Project project = load(jpm, dir, wantJavadocAnywhere);
+        Project project = load(jpm, dir, o);
 
         List<Project.Module> modules = select(project, o);
         if (modules.isEmpty()) return 0;
@@ -205,11 +210,12 @@ public final class Main {
             if (central) {
                 List<String> missing = Pom.centralProblems(m).stream().map(Pom.Missing::what).toList();
                 if (!missing.isEmpty()) {
-                    throw new PublishException(m.name()
-                            + " is missing what Maven Central requires:\n  - " + String.join("\n  - ", missing));
+                    throw new PublishException(
+                            m.name() + " is missing what Maven Central requires:\n  - " + String.join("\n  - ", missing)
+                    );
                 }
             }
-            uploads.add(stage(project, m, o, central, staging));
+            uploads.addAll(stage(project, m, o, central, staging));
         }
         if (central) {
             Repository.Central c = (Repository.Central) repo;
@@ -236,47 +242,36 @@ public final class Main {
     }
 
     /**
-     * Builds a module's files in the staging folder, keyed by their path in the repository.
+     * Builds a module's files in the staging folder, keyed by their path in the repository: one upload, or for a Kotlin
+     * Multiplatform module one for each component.
      */
-    static Repository.Upload stage(Project project, Project.Module m, Options o, boolean central, Path staging) {
-        Path work = staging.resolve(m.name());
-        String base = Artifacts.base(m);
-        String dirInRepo = Repository.groupPath(m) + "/" + m.version() + "/";
-        Map<String, Path> files = new LinkedHashMap<>();
-
-        if (m.jar() == null || !Files.isRegularFile(m.jar())) {
-            throw new PublishException(m.name() + ": " + m.jar() + " does not exist; run `jpm build`");
-        }
-        Path jar = work.resolve(base + ".jar");
-        copy(m.jar(), jar);
-        files.put(dirInRepo + base + ".jar", jar);
-
-        Path pom = work.resolve(base + ".pom");
-        Artifacts.write(pom, Pom.write(project, m).getBytes(StandardCharsets.UTF_8));
-        files.put(dirInRepo + base + ".pom", pom);
-
-        Path src = null;
-        if (o.sources() && !Boolean.FALSE.equals(m.settings().get("sources"))) {
-            src = Artifacts.sourcesJar(m, work.resolve(base + "-sources.jar"));
-            files.put(dirInRepo + base + "-sources.jar", src);
-        }
+    static List<Repository.Upload> stage(Project project, Project.Module m, Options o, boolean central, Path staging) {
         Boolean configured = m.javadoc();
+        boolean sources = o.sources() && !Boolean.FALSE.equals(m.settings().get("sources"));
         boolean javadoc = o.javadoc() != null ? o.javadoc() : configured != null ? configured : central;
-        Path doc = null;
-        if (javadoc) {
-            doc = Artifacts.javadocJar(m, work.resolve(base + "-javadoc.jar"), work);
-            files.put(dirInRepo + base + "-javadoc.jar", doc);
-        }
-        Path module = work.resolve(base + ".module");
-        Artifacts.write(
-                module,
-                GradleModule.write(m, Pom.dependencies(project, m), new GradleModule.Files(jar, src, doc))
-                        .getBytes(StandardCharsets.UTF_8));
-        files.put(dirInRepo + base + ".module", module);
         boolean sign = o.sign() != null ? o.sign() : m.settings().get("sign") instanceof Boolean b ? b : central;
         if (central && !sign)
             throw new PublishException("Maven Central requires signatures; drop "
                     + (o.sign() != null ? "--no-sign" : "\"sign\": false from " + Project.FILE));
+        List<KotlinPublication.Component> components = m.kotlin() == null
+                ? List.of(library(project, m, staging.resolve(m.name()), sources, javadoc))
+                : new KotlinPublication(project, m)
+                        .stage(staging.resolve(m.name()), new KotlinPublication.Extras(sources, javadoc));
+        List<Repository.Upload> out = new ArrayList<>();
+        for (KotlinPublication.Component c : components) out.add(upload(c, sign, staging));
+        return out;
+    }
+
+    private static Repository.Upload upload(KotlinPublication.Component c, boolean sign, Path staging) {
+        Project.Module m = c.module();
+        String base = Artifacts.base(m), dirInRepo = Repository.groupPath(m) + "/" + m.version() + "/";
+        Path folder = c.files().values().iterator().next().getParent();
+        Map<String, Path> named = new LinkedHashMap<>(c.files()), files = new LinkedHashMap<>();
+        named.put(".pom", folder.resolve(base + ".pom"));
+        named.put(".module", folder.resolve(base + ".module"));
+        Artifacts.write(named.get(".pom"), c.pom());
+        Artifacts.write(named.get(".module"), c.metadata());
+        named.forEach((end, file) -> files.put(dirInRepo + base + end, file));
         if (sign) {
             List<Path> signed = new ArrayList<>(files.values());
             List<Path> ascs = Artifacts.sign(signed, staging);
@@ -285,6 +280,40 @@ public final class Main {
         }
         step("Staged", m.coordinates() + " (" + files.size() + " files)");
         return new Repository.Upload(m, files);
+    }
+
+    /**
+     * The jar that the build made of a module.
+     */
+    static Path jar(Project.Module m) {
+        if (m.jar() == null || !Files.isRegularFile(m.jar()))
+            throw new PublishException(m.name() + ": " + m.jar() + " does not exist; run `jpm build`");
+        return m.jar();
+    }
+
+    private static KotlinPublication.Component library(
+            Project project,
+            Project.Module m,
+            Path work,
+            boolean sources,
+            boolean javadoc
+    ) {
+        String base = Artifacts.base(m);
+        Map<String, Path> files = new LinkedHashMap<>();
+        Path jar = work.resolve(base + ".jar"), src = null, doc = null;
+        copy(jar(m), jar);
+        files.put(".jar", jar);
+        String pom = Pom.write(project, m);
+        if (sources) {
+            src = Artifacts.sourcesJar(m, work.resolve(base + "-sources.jar"));
+            files.put("-sources.jar", src);
+        }
+        if (javadoc) {
+            doc = Artifacts.javadocJar(m, work.resolve(base + "-javadoc.jar"), work);
+            files.put("-javadoc.jar", doc);
+        }
+        String metadata = GradleModule.write(m, Pom.dependencies(project, m), new GradleModule.Files(jar, src, doc));
+        return new KotlinPublication.Component(m, files, pom, metadata);
     }
 
     private static void copy(Path from, Path to) {
@@ -321,7 +350,11 @@ public final class Main {
         String type = String.valueOf(cfg.getOrDefault("type", "maven"));
         if (type.equals("central")) {
             return new Repository.Central(
-                    name, (String) cfg.get("url"), (String) cfg.get("publishingType"), o.waitForCentral());
+                    name,
+                    (String) cfg.get("url"),
+                    (String) cfg.get("publishingType"),
+                    o.waitForCentral()
+            );
         }
         String url = (String) cfg.get("url");
         boolean snapshots = select(project, o).stream().anyMatch(Project.Module::snapshot);
@@ -407,11 +440,12 @@ public final class Main {
     private static void distinct(List<Project.Module> modules) {
         Map<String, String> seen = new LinkedHashMap<>();
         for (Project.Module m : modules) {
-            String ga = m.groupId() + ":" + m.artifactId();
-            String before = seen.putIfAbsent(ga, m.name());
-            if (before != null)
-                throw new PublishException(before + " and " + m.name() + " are both published as " + ga
-                        + "; give one another \"name\" or \"group\" in its " + Project.FILE);
+            for (String ga : KotlinPublication.coordinates(m)) {
+                String before = seen.putIfAbsent(ga, m.name());
+                if (before != null)
+                    throw new PublishException(before + " and " + m.name() + " are both published as " + ga
+                            + "; give one another \"name\" or \"group\" in its " + Project.FILE);
+            }
         }
     }
 }

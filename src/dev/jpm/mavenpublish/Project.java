@@ -1,6 +1,7 @@
 package dev.jpm.mavenpublish;
 
 import dev.jpm.api.model.Classpaths;
+import dev.jpm.api.model.KotlinLibrary;
 import dev.jpm.api.model.Package;
 
 import java.nio.file.Files;
@@ -30,7 +31,9 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
             String version,
             boolean runtimeOnly,
             List<String> exclude,
-            boolean api) {}
+            boolean api
+    ) {
+    }
 
     record Module(
             String name,
@@ -50,7 +53,38 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
             Map<String, Object> settings,
             List<Path> compileClasspath,
             List<String> compileModuleOptions,
-            boolean ownSettings) {
+            boolean ownSettings,
+            KotlinLibrary kotlin
+    ) {
+        /**
+         * The module as one of the components it is published as, under another artifact id.
+         */
+        Module published(String artifact) {
+            Map<String, Object> renamed = new LinkedHashMap<>(settings);
+            renamed.put("name", artifact);
+            return new Module(
+                    name,
+                    group,
+                    version,
+                    dir,
+                    visibility,
+                    description,
+                    license,
+                    url,
+                    sourceDirs,
+                    resourceDirs,
+                    jar,
+                    javaHome,
+                    release,
+                    dependencies,
+                    renamed,
+                    compileClasspath,
+                    compileModuleOptions,
+                    ownSettings,
+                    null
+            );
+        }
+
         boolean snapshot() {
             return version.endsWith("-SNAPSHOT");
         }
@@ -98,41 +132,31 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
         }
     }
 
-    static Project from(dev.jpm.api.model.Project p, Map<String, Classpaths> classpaths) {
-        return from(p, classpaths, Project::settings);
+    static Project from(
+            dev.jpm.api.model.Project p,
+            Map<String, Classpaths> classpaths,
+            Map<String, KotlinLibrary> kotlin
+    ) {
+        return from(p, classpaths, kotlin, Project::settings);
     }
 
     static Project from(
             dev.jpm.api.model.Project p,
             Map<String, Classpaths> classpaths,
-            Function<Path, Map<String, Object>> settingsIn) {
+            Map<String, KotlinLibrary> kotlin,
+            Function<Path, Map<String, Object>> settingsIn
+    ) {
         Map<String, Object> rootSettings = validated(settingsIn, p.dir());
         List<Module> modules = new ArrayList<>();
         for (dev.jpm.api.model.Module m : p.modules()) {
             List<Dependency> deps = new ArrayList<>();
             for (dev.jpm.api.model.Dependency d : m.dependencies()) {
-                String version = null, group = d.group(), artifact = d.artifact();
-                if (d.kind().equals("workspace")) {
-                    dev.jpm.api.model.Module sib = p.module(d.module());
-                    if (sib != null) {
-                        version = sib.version();
-                        group = sib.group();
-                        artifact = sib.name();
-                    }
-                }
-                deps.add(new Dependency(
-                        d.key(),
-                        d.kind(),
-                        d.scope(),
-                        d.spec(),
-                        d.resolved(),
-                        group,
-                        artifact,
-                        d.classifier(),
-                        version,
-                        d.runtimeOnly(),
-                        d.exclude(),
-                        d.api()));
+                dev.jpm.api.model.Module sib = d.kind().equals("workspace") ? p.module(d.module()) : null;
+                deps.add(
+                        sib == null
+                                ? dependency(d, d.group(), d.artifact(), null)
+                                : dependency(d, sib.group(), sib.name(), sib.version())
+                );
             }
             Map<String, Object> settings = new LinkedHashMap<>(rootSettings);
             if (!m.dir().equals(p.dir())) settings.remove("name");
@@ -167,9 +191,43 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
                     settings,
                     cp,
                     moduleOptions,
-                    !own.isEmpty()));
+                    !own.isEmpty(),
+                    kotlin.get(m.name())
+            ));
         }
         return new Project(p.dir(), p.name(), p.workspace(), rootSettings, modules);
+    }
+
+    /**
+     * A dependency as jpm describes it, with the coordinates of the module when it is one of this workspace.
+     */
+    Dependency dependency(dev.jpm.api.model.Dependency d) {
+        Module sib = d.kind().equals("workspace") ? module(d.module()) : null;
+        return sib == null
+                ? dependency(d, d.group(), d.artifact(), null)
+                : dependency(d, sib.group(), sib.name(), sib.version());
+    }
+
+    private static Dependency dependency(
+            dev.jpm.api.model.Dependency d,
+            String group,
+            String artifact,
+            String version
+    ) {
+        return new Dependency(
+                d.key(),
+                d.kind(),
+                d.scope(),
+                d.spec(),
+                d.resolved(),
+                group,
+                artifact,
+                d.classifier(),
+                version,
+                d.runtimeOnly(),
+                d.exclude(),
+                d.api()
+        );
     }
 
     /**

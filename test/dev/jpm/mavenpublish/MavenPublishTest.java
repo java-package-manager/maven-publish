@@ -71,7 +71,8 @@ class MavenPublishTest {
                 (Map<String, Object>) Jsonc.parse("""
                         { "developers": [ { "name": "Dev" } ], "repositories": { "r": { "url": "https://r.example/releases" } } }"""),
                 Path.of("/p/impl"),
-                Map.of("skip", true));
+                Map.of("skip", true)
+        );
         return project(settings);
     }
 
@@ -79,7 +80,9 @@ class MavenPublishTest {
         return Project.from(
                 Results.project((Map<String, Object>) Jsonc.parse(INFO)),
                 Map.of(),
-                dir -> settings.getOrDefault(dir, Map.of()));
+                Map.of(),
+                dir -> settings.getOrDefault(dir, Map.of())
+        );
     }
 
     static List<String> names(List<Project.Module> modules) {
@@ -92,7 +95,9 @@ class MavenPublishTest {
                 Map.of(
                         Path.of("/p/api"),
                         (Map<String, Object>) Jsonc.parse("""
-                                { "repositories": { "r": { "url": "https://r.example/releases" } } }""")));
+                                { "repositories": { "r": { "url": "https://r.example/releases" } } }""")
+                )
+        );
         Main.Options o = Main.parse(List.of());
         assertEquals(List.of("api"), names(Main.select(p, o)));
         assertEquals("https://r.example/releases", ((Repository.Maven) Main.repository(p, o)).url);
@@ -106,7 +111,8 @@ class MavenPublishTest {
     void aRepositoryThatIsNotAnObjectIsAnError() {
         PublishException e = assertThrows(PublishException.class, () -> project(Map.of(
                 Path.of("/p/api"),
-                (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": \"https://a.example\" } }"))));
+                (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": \"https://a.example\" } }")
+        )));
         assertTrue(e.getMessage().contains("repository \"r\" must be an object"), e.getMessage());
     }
 
@@ -115,10 +121,11 @@ class MavenPublishTest {
         Project p = project(Map.of(
                 Path.of("/p/api"),
                 (Map<String, Object>) Jsonc.parse(
-                        "{ \"repositories\": { \"r\": { \"url\": \"https://a.example\" } } }"),
+                        "{ \"repositories\": { \"r\": { \"url\": \"https://a.example\" } } }"
+                ),
                 Path.of("/p/impl"),
-                (Map<String, Object>) Jsonc.parse(
-                        "{ \"repositories\": { \"r\": { \"url\": \"https://b.example\" } } }")));
+                (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": { \"url\": \"https://b.example\" } } }")
+        ));
         PublishException e = assertThrows(PublishException.class, () -> Main.repository(p, Main.parse(List.of("r"))));
         assertTrue(e.getMessage().contains("configured differently by api and impl"), e.getMessage());
     }
@@ -129,34 +136,43 @@ class MavenPublishTest {
         String pom = Pom.write(p, p.module("api"));
         assertTrue(
                 pom.contains("<groupId>com.acme</groupId>\n  <artifactId>api</artifactId>\n  <version>1.2.0</version>"),
-                pom);
+                pom
+        );
         assertTrue(
                 pom.contains("<artifactId>slf4j-api</artifactId>\n      <version>2.0.16</version>"),
-                "resolved, not the range");
+                "resolved, not the range"
+        );
         assertTrue(
                 pom.contains("<artifactId>slf4j-simple</artifactId>\n      <version>2.0.16</version>\n      "
                         + "<scope>runtime</scope>"),
-                pom);
+                pom
+        );
         assertTrue(
                 pom.contains("<exclusion>\n          <groupId>org.slf4j</groupId>\n          "
                         + "<artifactId>slf4j-api</artifactId>"),
-                pom);
+                pom
+        );
         assertTrue(pom.contains("<classifier>natives-linux</classifier>"), pom);
         assertTrue(
                 pom.contains("<artifactId>impl</artifactId>\n      <version>1.2.0</version>"),
-                "workspace module by coordinates");
+                "workspace module by coordinates"
+        );
         assertFalse(pom.contains("lombok"), "dev dependencies are not published");
         assertTrue(
                 pom.contains("<artifactId>jspecify</artifactId>\n      <version>1.0.0</version>\n      "
                         + "<scope>provided</scope>"),
-                "\"api\": true dev dependencies are provided");
+                "\"api\": true dev dependencies are provided"
+        );
         assertTrue(
-                pom.contains("<!-- do_not_remove: published-with-gradle-metadata -->"), "points Gradle at the .module");
+                pom.contains("<!-- do_not_remove: published-with-gradle-metadata -->"),
+                "points Gradle at the .module"
+        );
         assertFalse(pom.contains("junit"), "test dependencies are not published");
         assertTrue(pom.contains("<name>MIT License</name>"));
         assertTrue(
                 pom.contains("<connection>scm:git:https://github.com/acme/ws.git</connection>"),
-                "scm from the GitHub url");
+                "scm from the GitHub url"
+        );
         assertTrue(pom.contains("<developer>\n      <name>Dev</name>"), "developers from the root settings");
         assertTrue(Pom.centralProblems(p.module("api")).isEmpty(), Pom.centralProblems(p.module("api")).toString());
     }
@@ -169,7 +185,8 @@ class MavenPublishTest {
                 Path.of("/p/api"),
                 Map.of("group", "net.old", "name", "lib"),
                 Path.of("/p/impl"),
-                Map.of("name", "lib-impl")));
+                Map.of("name", "lib-impl")
+        ));
         Project.Module m = p.module("api");
         assertEquals("net.old:lib:1.2.0", m.coordinates());
         assertEquals("org.root:lib-impl:1.2.0", p.module("impl").coordinates(), "the root's group is inherited");
@@ -177,14 +194,16 @@ class MavenPublishTest {
         assertEquals(
                 List.of("api"),
                 names(Main.select(p, Main.parse(List.of("--module", "api")))),
-                "still named api in the workspace");
+                "still named api in the workspace"
+        );
         assertEquals("net/old/lib", Repository.groupPath(m));
         assertEquals("lib-1.2.0", Artifacts.base(m));
         String pom = Pom.write(p, m);
         assertTrue(pom.contains("<groupId>net.old</groupId>\n  <artifactId>lib</artifactId>"), pom);
         assertTrue(
                 pom.contains("<groupId>org.root</groupId>\n      <artifactId>lib-impl</artifactId>"),
-                "siblings by published coordinates");
+                "siblings by published coordinates"
+        );
         Path jar = dir.resolve("lib-1.2.0.jar");
         Artifacts.write(jar, "jar".getBytes(StandardCharsets.UTF_8));
         String module = GradleModule.write(m, Pom.dependencies(p, m), new GradleModule.Files(jar, null, null));
@@ -204,24 +223,34 @@ class MavenPublishTest {
         assertThrows(
                 PublishException.class,
                 () -> Main.select(same, Main.parse(List.of("--module", "api"))),
-                "although only one is published now");
+                "although only one is published now"
+        );
         Project skipped = project(Map.of(
-                Path.of("/p/api"), Map.of("name", "lib"), Path.of("/p/impl"), Map.of("name", "lib", "skip", true)));
+                Path.of("/p/api"),
+                Map.of("name", "lib"),
+                Path.of("/p/impl"),
+                Map.of("name", "lib", "skip", true)
+        ));
         assertEquals(List.of("api"), names(Main.select(skipped, Main.parse(List.of()))));
         Project versions = Project.from(
                 Results.project(
                         (Map<String, Object>) Jsonc.parse(INFO.replace(
                                 "\"impl\", \"group\": \"com.acme\", \"version\": \"1.2.0\"",
-                                "\"impl\", \"group\": \"com.acme\", \"version\": \"2.0.0\""))),
+                                "\"impl\", \"group\": \"com.acme\", \"version\": \"2.0.0\""
+                        ))
+                ),
+                Map.of(),
                 Map.of(),
                 dir -> dir.equals(Path.of("/p/impl"))
                         ? Map.of("name", "api")
-                        : dir.equals(Path.of("/p/api")) ? Map.of("sign", false) : Map.of());
+                        : dir.equals(Path.of("/p/api")) ? Map.of("sign", false) : Map.of()
+        );
         assertEquals("2.0.0", versions.module("impl").version());
         assertThrows(
                 PublishException.class,
                 () -> Main.select(versions, Main.parse(List.of())),
-                "although their versions differ");
+                "although their versions differ"
+        );
     }
 
     @Test
@@ -239,7 +268,8 @@ class MavenPublishTest {
         assertEquals(
                 List.of("api"),
                 Main.select(p, all).stream().map(Project.Module::name).toList(),
-                "impl is skipped, app has no group");
+                "impl is skipped, app has no group"
+        );
         Main.Options one = Main.parse(new ArrayList<>(List.of("--module", "api")));
         assertEquals(List.of("api"), Main.select(p, one).stream().map(Project.Module::name).toList());
         Repository r = Main.repository(p, all);
@@ -249,7 +279,10 @@ class MavenPublishTest {
         assertEquals("central", Main.parse(List.of("central", "--repository=central")).repository());
         assertThrows(PublishException.class, () -> Main.parse(List.of("r", "--repository", "central")));
         assertThrows(
-                PublishException.class, () -> Main.parse(List.of("--no-build")), "jpm builds first (\"requires\")");
+                PublishException.class,
+                () -> Main.parse(List.of("--no-build")),
+                "jpm builds first (\"requires\")"
+        );
     }
 
     @Test
@@ -263,13 +296,17 @@ class MavenPublishTest {
                 Results.project(
                         (Map<String, Object>) Jsonc.parse("""
                                 { "dir": "/q", "name": "plugin", "workspace": false,
-                                  "modules": [ { "name": "plugin", "version": "1.0.0", "dir": "/q", "dependencies": [] } ] }""")),
+                                  "modules": [ { "name": "plugin", "version": "1.0.0", "dir": "/q", "dependencies": [] } ] }""")
+                ),
                 Map.of(),
-                dir -> Map.of());
+                Map.of(),
+                dir -> Map.of()
+        );
         assertEquals(
                 List.of(),
                 Main.select(none, Main.parse(List.of())),
-                "a plugin without a group is for other extensions");
+                "a plugin without a group is for other extensions"
+        );
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         PrintStream before = System.err;
         System.setErr(new PrintStream(err, true, StandardCharsets.UTF_8));
@@ -314,8 +351,10 @@ class MavenPublishTest {
                         "version",
                         "1.2.0",
                         "attributes",
-                        Map.of("org.gradle.status", "release")),
-                json.get("component"));
+                        Map.of("org.gradle.status", "release")
+                ),
+                json.get("component")
+        );
         Map<String, List<String>> deps = new LinkedHashMap<>();
         Map<String, Map<String, Object>> byName = new LinkedHashMap<>();
         for (Object o : (List<Object>) json.get("variants")) {
@@ -330,7 +369,8 @@ class MavenPublishTest {
         assertEquals(
                 List.of("slf4j-api", "lwjgl", "impl", "jspecify"),
                 deps.get("apiElements"),
-                "compiled against, not run with");
+                "compiled against, not run with"
+        );
         assertEquals(List.of("slf4j-api", "slf4j-simple", "lwjgl", "impl"), deps.get("runtimeElements"), "run with");
         Map<String, Object> attrs = (Map<String, Object>) byName.get("apiElements").get("attributes");
         assertEquals("java-api", attrs.get("org.gradle.usage"));
@@ -349,7 +389,8 @@ class MavenPublishTest {
                 "natives-linux",
                 ((Map<String, Object>) ((Map<String, Object>) lwjgl.get("thirdPartyCompatibility"))
                         .get("artifactSelector"))
-                        .get("classifier"));
+                        .get("classifier")
+        );
     }
 
     private static Repository.Upload upload(Path dir, Project.Module m) {
@@ -395,7 +436,8 @@ class MavenPublishTest {
                     .contains("<release>1.2.0</release>"));
             assertEquals(
                     Artifacts.checksums("content of .jar".getBytes(StandardCharsets.UTF_8)).get("sha1"),
-                    new String(stored.get("com/acme/api/1.2.0/api-1.2.0.jar.sha1"), StandardCharsets.UTF_8));
+                    new String(stored.get("com/acme/api/1.2.0/api-1.2.0.jar.sha1"), StandardCharsets.UTF_8)
+            );
         } finally {
             server.stop(0);
         }
@@ -412,11 +454,13 @@ class MavenPublishTest {
         Files.writeString(
                 main.resolve("com/acme/Api.java"),
                 "package com.acme;\n\n/** Uses a generated type. */\npublic interface Api {\n    /** @return it */\n   "
-                        + " com.acme.gen.Keys keys();\n}\n");
+                        + " com.acme.gen.Keys keys();\n}\n"
+        );
         Files.writeString(
                 generated.resolve("com/acme/gen/Keys.java"),
                 "package com.acme.gen;\n\n/** Generated. */\npublic final class Keys {\n    private Keys() {\n    "
-                        + "}\n}\n");
+                        + "}\n}\n"
+        );
         Files.writeString(resources.resolve("data.json"), "{}");
         Project.Module a = project().module("api");
         Project.Module m = new Project.Module(
@@ -437,7 +481,9 @@ class MavenPublishTest {
                 a.settings(),
                 List.of(),
                 null,
-                false);
+                false,
+                null
+        );
 
         Path sources = Artifacts.sourcesJar(m, dir.resolve("out/api-sources.jar"));
         try (JarFile jar = new JarFile(sources.toFile())) {
@@ -472,7 +518,9 @@ class MavenPublishTest {
                 javadoc == null ? Map.of() : Map.of("javadoc", javadoc),
                 List.of(),
                 null,
-                false);
+                false,
+                null
+        );
     }
 
     @Test
@@ -486,7 +534,8 @@ class MavenPublishTest {
         Files.createDirectories(dir.resolve("src"));
         Files.writeString(
                 dir.resolve("src/Api.java"),
-                "/**\n * A type.\n *\n * @apiNote read me\n */\npublic interface Api {\n}\n");
+                "/**\n * A type.\n *\n * @apiNote read me\n */\npublic interface Api {\n}\n"
+        );
         Path out = Artifacts.javadocJar(m, dir.resolve("out/api-javadoc.jar"), dir.resolve("work"));
         try (JarFile jar = new JarFile(out.toFile())) {
             String html =
@@ -507,7 +556,8 @@ class MavenPublishTest {
                 Path.of("/p/impl"),
                 Map.of("javadoc", true),
                 Path.of("/p/app"),
-                Map.of("javadoc", false)));
+                Map.of("javadoc", false)
+        ));
         assertEquals(List.of("apiNote:a:API Note:", "implSpec:a:Spec:"), p.module("api").javadocTags());
         assertEquals(List.of("apiNote:a:API Note:"), p.module("impl").javadocTags());
         assertFalse(p.module("app").javadoc());
@@ -519,7 +569,8 @@ class MavenPublishTest {
                 Path.of("/p/api"),
                 Map.of("javadoc", Map.of("tags", Map.of("apiNote", "a:Note:"))),
                 Path.of("/p/impl"),
-                Map.of("javadoc", Map.of())));
+                Map.of("javadoc", Map.of())
+        ));
         assertEquals(List.of("apiNote:a:Note:"), p.module("api").javadocTags(), "the module's tag wins");
         assertEquals(List.of("apiNote:a:API Note:"), p.module("impl").javadocTags());
         assertEquals(List.of("apiNote:a:API Note:"), p.module("app").javadocTags(), "inherited without a setting");
@@ -537,11 +588,13 @@ class MavenPublishTest {
                 Map.of("tags", List.of()),
                 Map.of("tags", Map.of("apiNote", true)),
                 Map.of("tags", Map.of("apiNote", "API Note")),
-                Map.of("tags", Map.of("api:note", "a:API Note:"))))
+                Map.of("tags", Map.of("api:note", "a:API Note:"))
+        ))
             assertThrows(
                     PublishException.class,
                     () -> project(Map.of(Path.of("/p/api"), Map.of("javadoc", wrong))),
-                    wrong.toString());
+                    wrong.toString()
+            );
     }
 
     @Test
@@ -565,7 +618,9 @@ class MavenPublishTest {
                 a.settings(),
                 a.compileClasspath(),
                 a.compileModuleOptions(),
-                a.ownSettings());
+                a.ownSettings(),
+                null
+        );
         Path repo = dir.resolve("repo");
         String base = Repository.groupPath(m) + "/1.3.0-SNAPSHOT/api-1.3.0-SNAPSHOT";
         Map<String, Path> files = new LinkedHashMap<>();
@@ -576,7 +631,8 @@ class MavenPublishTest {
                     (ext.equals(".module")
                             ? "{ \"url\": \"api-1.3.0-SNAPSHOT.jar\", \"version\": \"1.3.0-SNAPSHOT\" }"
                             : "x")
-                            .getBytes(StandardCharsets.UTF_8));
+                            .getBytes(StandardCharsets.UTF_8)
+            );
             files.put(base + ext, f);
         }
         Repository.Maven maven = new Repository.Maven("test", repo.toUri().toString());
@@ -597,10 +653,12 @@ class MavenPublishTest {
                 new String(Artifacts.read(version.resolve("api-" + unique + ".module")), StandardCharsets.UTF_8);
         assertTrue(
                 module.contains("\"api-" + unique + ".jar\"") && module.contains("\"version\": \"1.3.0-SNAPSHOT\""),
-                module);
+                module
+        );
         assertTrue(
                 new String(Artifacts.read(repo.resolve("com/acme/api/maven-metadata.xml")), StandardCharsets.UTF_8)
-                        .contains("<version>1.3.0-SNAPSHOT</version>"));
+                        .contains("<version>1.3.0-SNAPSHOT</version>")
+        );
     }
 
     @Test
@@ -615,7 +673,8 @@ class MavenPublishTest {
             String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/repo";
             PublishException e = assertThrows(
                     PublishException.class,
-                    () -> new Repository.Maven("myrepo", url).publish(List.of(upload(dir, project().module("api")))));
+                    () -> new Repository.Maven("myrepo", url).publish(List.of(upload(dir, project().module("api"))))
+            );
             assertTrue(e.getMessage().contains("MAVEN_PUBLISH_MYREPO_USERNAME"), e.getMessage());
         } finally {
             server.stop(0);
@@ -651,7 +710,7 @@ class MavenPublishTest {
         assertTrue(names.contains("com/acme/api/1.2.0/api-1.2.0.jar"));
         assertTrue(names.contains("com/acme/api/1.2.0/api-1.2.0.jar.md5"));
         assertTrue(names.contains("com/acme/api/1.2.0/api-1.2.0.pom.sha1"));
-        byte[] body = Repository.Central.multipart("B", "bundle", "b.zip", new byte[] {1, 2});
+        byte[] body = Repository.Central.multipart("B", "bundle", "b.zip", new byte[]{1, 2});
         String head = new String(body, 0, 120, StandardCharsets.ISO_8859_1);
         assertTrue(head.startsWith("--B\r\nContent-Disposition: form-data; name=\"bundle\"; filename=\"b.zip\""), head);
     }
@@ -759,13 +818,15 @@ class MavenPublishTest {
         assertEquals(read, listed);
         assertEquals(
                 keysRead("Main.java", "\\bcfg\\.get(?:OrDefault)?\\(\"([A-Za-z]+)\""),
-                new TreeSet<>(at(schema, "definitions", "repository", "properties").keySet()));
+                new TreeSet<>(at(schema, "definitions", "repository", "properties").keySet())
+        );
     }
 
     @Test
     void theReadmeLinksTheSchemaOfTheLatestRelease() throws IOException {
         assertTrue(Files.readString(Path.of("README.md")).contains(
-                "https://github.com/java-package-manager/maven-publish/releases/latest/download/maven-publish.schema.json"));
+                "https://github.com/java-package-manager/maven-publish/releases/latest/download/maven-publish.schema.json"
+        ));
     }
 
     private static List<Settings.Problem> checkSettings(Path dir, String text) throws IOException {
@@ -833,7 +894,14 @@ class MavenPublishTest {
                                     { "name": "api", "group": "com.acme", "version": "1.0.0", "dir": %s, %s
                                       "dependencies": [ %s ] },
                                     { "name": "tool", "version": "1.0.0", "dir": %s, "dependencies": [] } ] }""".formatted(
-                                d, api, description, extraDependency, Jsonc.quote(dir.resolve("tool").toString()))));
+                                d,
+                                api,
+                                description,
+                                extraDependency,
+                                Jsonc.quote(dir.resolve("tool").toString())
+                        )
+                )
+        );
     }
 
     private static final String COMPLETE =
@@ -888,11 +956,14 @@ class MavenPublishTest {
         assertEquals(8, problems.size(), problems.toString());
 
         Files.writeString(
-                dir.resolve(Project.FILE), "{ \"repositories\": { \"r\": { \"url\": \"https://r.example\" } } }");
+                dir.resolve(Project.FILE),
+                "{ \"repositories\": { \"r\": { \"url\": \"https://r.example\" } } }"
+        );
         assertEquals(
                 List.of(),
                 Check.problems(model(dir, "", ""), Main.parse(List.of())),
-                "Maven Central's rules apply to Maven Central only");
+                "Maven Central's rules apply to Maven Central only"
+        );
         Settings.Problem named =
                 Check.problems(model(dir, "", ""), Main.parse(List.of("--repository", "s"))).getFirst();
         assertEquals("No repository named \"s\"; configured: r", named.message());
@@ -900,7 +971,8 @@ class MavenPublishTest {
                 Check.problems(model(dir, "", ""), Main.parse(List.of("--repository", "central")))
                         .stream()
                         .anyMatch(p -> p.message().contains("\"description\"")),
-                "central needs no configuration");
+                "central needs no configuration"
+        );
         Files.delete(dir.resolve(Project.FILE));
         Settings.Problem nowhere = Check.problems(model(dir, COMPLETE, ""), Main.parse(List.of())).getFirst();
         assertEquals("warning", nowhere.severity(), nowhere.toString());
@@ -914,14 +986,18 @@ class MavenPublishTest {
         assertEquals(
                 0,
                 Check.report(List.of(Settings.Problem.warning("w", null, null, null)), report.toString()),
-                "warnings pass");
+                "warnings pass"
+        );
         assertEquals(
                 1,
                 Check.report(
                         List.of(
                                 Settings.Problem.error("bad", "api/" + Project.FILE, 3, "fix it"),
-                                Settings.Problem.warning("w", null, null, null)),
-                        report.toString()));
+                                Settings.Problem.warning("w", null, null, null)
+                        ),
+                        report.toString()
+                )
+        );
         assertEquals(
                 List.of(
                         Map.of(
@@ -934,9 +1010,12 @@ class MavenPublishTest {
                                 "line",
                                 new BigDecimal(3),
                                 "hint",
-                                "fix it"),
-                        Map.of("severity", "warning", "message", "w")),
-                Jsonc.parse(Files.readString(report)));
+                                "fix it"
+                        ),
+                        Map.of("severity", "warning", "message", "w")
+                ),
+                Jsonc.parse(Files.readString(report))
+        );
     }
 
     @Test
@@ -953,9 +1032,11 @@ class MavenPublishTest {
         assertEquals(new TreeSet<>(Settings.KEYS), new TreeSet<>(at(schema, "properties").keySet()));
         assertEquals(
                 new TreeSet<>(Settings.REPOSITORY_KEYS),
-                new TreeSet<>(at(schema, "definitions", "repository", "properties").keySet()));
+                new TreeSet<>(at(schema, "definitions", "repository", "properties").keySet())
+        );
         assertEquals(
                 new TreeSet<>(Settings.DEVELOPER_KEYS),
-                new TreeSet<>(at(schema, "definitions", "developer", "properties").keySet()));
+                new TreeSet<>(at(schema, "definitions", "developer", "properties").keySet())
+        );
     }
 }

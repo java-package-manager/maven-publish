@@ -1,5 +1,6 @@
 package dev.jpm.mavenpublish;
 
+import dev.jpm.api.archive.JarWriter;
 import dev.jpm.api.json.Jsonc;
 
 import java.io.ByteArrayOutputStream;
@@ -27,8 +28,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /**
  * Where artifacts go.
@@ -37,7 +36,8 @@ abstract class Repository {
     /**
      * One module's files: path inside the repository (group/artifact/version/file) to local file.
      */
-    record Upload(Project.Module module, Map<String, Path> files) {}
+    record Upload(Project.Module module, Map<String, Path> files) {
+    }
 
     final String id;
 
@@ -67,7 +67,7 @@ abstract class Repository {
             pass = env("MAVEN_PUBLISH_PASSWORD");
         }
         if (user == null && pass == null) return null;
-        return new String[] {user == null ? "" : user, pass == null ? "" : pass};
+        return new String[]{user == null ? "" : user, pass == null ? "" : pass};
     }
 
     private static String env(String k) {
@@ -127,7 +127,10 @@ abstract class Repository {
                 Project.Module m = u.module();
                 Snapshot snap = m.snapshot() && !replaceable
                         ? Snapshot.next(
-                                m, get(versionPath(m) + "/maven-metadata.xml"), ZonedDateTime.now(ZoneOffset.UTC))
+                                m,
+                                get(versionPath(m) + "/maven-metadata.xml"),
+                                ZonedDateTime.now(ZoneOffset.UTC)
+                        )
                         : null;
                 for (Map.Entry<String, Path> f : u.files().entrySet()) {
                     byte[] data = Artifacts.read(f.getValue());
@@ -168,7 +171,8 @@ abstract class Repository {
                     m.groupId(),
                     m.artifactId(),
                     m.version(),
-                    ZonedDateTime.now(ZoneOffset.UTC));
+                    ZonedDateTime.now(ZoneOffset.UTC)
+            );
             byte[] data = xml.getBytes(StandardCharsets.UTF_8);
             put(path, data, false);
             for (Map.Entry<String, String> c : Artifacts.checksums(data).entrySet()) {
@@ -190,7 +194,8 @@ abstract class Repository {
                 if (r.statusCode() == 404) return null;
                 if (r.statusCode() / 100 != 2)
                     throw new PublishException(
-                            "GET " + url + "/" + path + " failed: HTTP " + r.statusCode() + hint(r.statusCode()));
+                            "GET " + url + "/" + path + " failed: HTTP " + r.statusCode() + hint(r.statusCode())
+                    );
                 return r.body();
             } catch (IOException e) {
                 throw new PublishException("GET " + url + "/" + path + " failed: " + e.getMessage());
@@ -205,7 +210,8 @@ abstract class Repository {
                 Path p = Path.of(URI.create(url + "/" + path));
                 if (immutable && !replaceable && Files.exists(p) && !path.contains("-SNAPSHOT")) {
                     throw new PublishException(
-                            url + "/" + path + " already exists; published versions cannot be replaced");
+                            url + "/" + path + " already exists; published versions cannot be replaced"
+                    );
                 }
                 Artifacts.write(p, data);
                 return;
@@ -277,7 +283,7 @@ abstract class Repository {
         static void zip(List<Upload> uploads, Path out) {
             try {
                 Files.createDirectories(out.getParent());
-                try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(out))) {
+                try (JarWriter z = new JarWriter(Files.newOutputStream(out))) {
                     Set<String> written = new LinkedHashSet<>();
                     for (Upload u : uploads) {
                         for (Map.Entry<String, Path> f : u.files().entrySet()) {
@@ -289,12 +295,14 @@ abstract class Repository {
                                         z,
                                         written,
                                         f.getKey() + ".md5",
-                                        sums.get("md5").getBytes(StandardCharsets.UTF_8));
+                                        sums.get("md5").getBytes(StandardCharsets.UTF_8)
+                                );
                                 entry(
                                         z,
                                         written,
                                         f.getKey() + ".sha1",
-                                        sums.get("sha1").getBytes(StandardCharsets.UTF_8));
+                                        sums.get("sha1").getBytes(StandardCharsets.UTF_8)
+                                );
                             }
                         }
                     }
@@ -304,11 +312,9 @@ abstract class Repository {
             }
         }
 
-        private static void entry(ZipOutputStream z, Set<String> written, String name, byte[] data) throws IOException {
+        private static void entry(JarWriter z, Set<String> written, String name, byte[] data) throws IOException {
             if (!written.add(name)) return;
-            z.putNextEntry(Artifacts.fixedTime(new ZipEntry(name)));
-            z.write(data);
-            z.closeEntry();
+            z.file(name, data);
         }
 
         @Override
@@ -337,7 +343,8 @@ abstract class Repository {
                                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                                 .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                                 .build(),
-                        HttpResponse.BodyHandlers.ofString());
+                        HttpResponse.BodyHandlers.ofString()
+                );
                 if (r.statusCode() / 100 != 2) {
                     throw new PublishException("Maven Central refused the upload: HTTP " + r.statusCode()
                             + (r.statusCode() == 401
@@ -364,7 +371,8 @@ abstract class Repository {
                                     .header("Authorization", "Bearer " + token)
                                     .POST(HttpRequest.BodyPublishers.noBody())
                                     .build(),
-                            HttpResponse.BodyHandlers.ofString());
+                            HttpResponse.BodyHandlers.ofString()
+                    );
                     if (r.statusCode() / 100 != 2) continue;
                     Map<String, Object> s = Project.map(Jsonc.parse(r.body()));
                     String now = String.valueOf(s.get("deploymentState"));
@@ -372,7 +380,8 @@ abstract class Repository {
                     state = now;
                     switch (now) {
                         case "FAILED" -> throw new PublishException(
-                                "Maven Central rejected the deployment:\n" + errors(s.get("errors")));
+                                "Maven Central rejected the deployment:\n" + errors(s.get("errors"))
+                        );
                         case "PUBLISHED" -> {
                             return;
                         }
@@ -382,9 +391,11 @@ abstract class Repository {
                                 return;
                             }
                         }
-                        default -> {}
+                        default -> {
+                        }
                     }
-                } catch (IOException ignored) {} catch (InterruptedException e) {
+                } catch (IOException ignored) {
+                } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
                 }
@@ -418,7 +429,14 @@ abstract class Repository {
      * and the version's maven-metadata.xml lists them, so repositories that refuse redeploys take every build.
      */
     record Snapshot(
-            String artifact, String group, String version, String value, String timestamp, int build, String updated) {
+            String artifact,
+            String group,
+            String version,
+            String value,
+            String timestamp,
+            int build,
+            String updated
+    ) {
         static Snapshot next(Project.Module m, byte[] existing, ZonedDateTime now) {
             int build = 0;
             if (existing != null) {
@@ -435,7 +453,8 @@ abstract class Repository {
                     base + "-" + ts + "-" + (build + 1),
                     ts,
                     build + 1,
-                    now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+                    now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+            );
         }
 
         String rename(String path) {
@@ -452,7 +471,8 @@ abstract class Repository {
 
         String metadata(Collection<String> paths) {
             StringBuilder x = new StringBuilder(
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<metadata modelVersion=\"1.1.0\">\n");
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<metadata modelVersion=\"1.1.0\">\n"
+            );
             x.append("  <groupId>").append(Pom.xml(group)).append("</groupId>\n");
             x.append("  <artifactId>").append(Pom.xml(artifact)).append("</artifactId>\n");
             x.append("  <version>").append(Pom.xml(version)).append("</version>\n");
@@ -488,7 +508,8 @@ abstract class Repository {
     }
 
     static final class Metadata {
-        private Metadata() {}
+        private Metadata() {
+        }
 
         private static final Pattern VERSION = Pattern.compile("<version>\\s*([^<\\s]+)\\s*</version>");
 

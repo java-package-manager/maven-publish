@@ -19,24 +19,66 @@ import java.util.Map;
  * Gradle and jpm read it; Maven reads the POM.
  */
 final class GradleModule {
-    private GradleModule() {}
+    private GradleModule() {
+    }
 
     /**
      * The published jar, sources jar and javadoc jar, each null when not published.
      */
-    record Files(Path jar, Path sources, Path javadoc) {}
+    record Files(Path jar, Path sources, Path javadoc) {
+    }
+
+    /**
+     * One way to use a module.
+     *
+     * @param file      what it consists of, or null when another component has it
+     * @param elsewhere that component, or null
+     */
+    record Variant(String name, List<String[]> attributes, List<Pom.Dep> deps, Path file, Elsewhere elsewhere) {
+        Variant with(List<Pom.Dep> needs, Path consistsOf) {
+            return new Variant(name, attributes, needs, consistsOf, null);
+        }
+
+        Variant at(Project.Module component, String url) {
+            return new Variant(name, attributes, List.of(), null, new Elsewhere(component, url));
+        }
+    }
+
+    /**
+     * The component a variant is in, and where its {@code .module} file is from the one that names it.
+     */
+    record Elsewhere(Project.Module component, String url) {
+    }
+
+    /**
+     * The dependencies to compile against a jar, or to run with it.
+     */
+    static List<Pom.Dep> of(List<Pom.Dep> deps, boolean api) {
+        String not = api ? "runtime" : "provided";
+        return deps.stream().filter(d -> !not.equals(d.scope())).toList();
+    }
 
     static String write(Project.Module m, List<Pom.Dep> deps, Files files) {
-        List<Pom.Dep> api = new ArrayList<>();
-        List<Pom.Dep> runtime = new ArrayList<>();
-        for (Pom.Dep d : deps) {
-            if (!"runtime".equals(d.scope())) api.add(d);
-            if (!"provided".equals(d.scope())) runtime.add(d);
-        }
+        List<Variant> variants = new ArrayList<>();
+        variants.add(new Variant("apiElements", library(m, "java-api"), of(deps, true), files.jar(), null));
+        variants.add(new Variant("runtimeElements", library(m, "java-runtime"), of(deps, false), files.jar(), null));
+        if (files.sources() != null)
+            variants.add(new Variant("sourcesElements", docs("sources"), List.of(), files.sources(), null));
+        if (files.javadoc() != null)
+            variants.add(new Variant("javadocElements", docs("javadoc"), List.of(), files.javadoc(), null));
+        return write(m, null, variants);
+    }
+
+    /**
+     * The file of a module, or of one of its components, which then names the module and, with {@code url}, where its
+     * file is.
+     */
+    static String write(Project.Module m, String url, List<Variant> variants) {
         StringBuilder x = new StringBuilder();
         x.append("{\n");
         x.append("  \"formatVersion\": \"1.1\",\n");
         x.append("  \"component\": {\n");
+        if (url != null) x.append("    \"url\": ").append(str(url)).append(",\n");
         x.append("    \"group\": ").append(str(m.groupId())).append(",\n");
         x.append("    \"module\": ").append(str(m.artifactId())).append(",\n");
         x.append("    \"version\": ").append(str(m.version())).append(",\n");
@@ -47,14 +89,7 @@ final class GradleModule {
         x.append("    }\n");
         x.append("  },\n");
         x.append("  \"variants\": [\n");
-        List<String> variants = new ArrayList<>();
-        variants.add(variant("apiElements", library(m, "java-api"), api, files.jar()));
-        variants.add(variant("runtimeElements", library(m, "java-runtime"), runtime, files.jar()));
-        if (files.sources() != null)
-            variants.add(variant("sourcesElements", docs("sources"), List.of(), files.sources()));
-        if (files.javadoc() != null)
-            variants.add(variant("javadocElements", docs("javadoc"), List.of(), files.javadoc()));
-        x.append(String.join(",\n", variants)).append("\n");
+        x.append(String.join(",\n", variants.stream().map(GradleModule::variant).toList())).append("\n");
         x.append("  ]\n");
         x.append("}\n");
         return x.toString();
@@ -62,39 +97,50 @@ final class GradleModule {
 
     private static List<String[]> library(Project.Module m, String usage) {
         List<String[]> a = new ArrayList<>();
-        a.add(new String[] {"org.gradle.category", "library"});
-        a.add(new String[] {"org.gradle.dependency.bundling", "external"});
-        if (m.release() != null) a.add(new String[] {"org.gradle.jvm.version", m.release().toString()});
-        a.add(new String[] {"org.gradle.libraryelements", "jar"});
-        a.add(new String[] {"org.gradle.usage", usage});
+        a.add(new String[]{"org.gradle.category", "library"});
+        a.add(new String[]{"org.gradle.dependency.bundling", "external"});
+        if (m.release() != null) a.add(new String[]{"org.gradle.jvm.version", m.release().toString()});
+        a.add(new String[]{"org.gradle.libraryelements", "jar"});
+        a.add(new String[]{"org.gradle.usage", usage});
         return a;
     }
 
     private static List<String[]> docs(String type) {
         return List.of(
-                new String[] {"org.gradle.category", "documentation"},
-                new String[] {"org.gradle.dependency.bundling", "external"},
-                new String[] {"org.gradle.docstype", type},
-                new String[] {"org.gradle.usage", "java-runtime"});
+                new String[]{"org.gradle.category", "documentation"},
+                new String[]{"org.gradle.dependency.bundling", "external"},
+                new String[]{"org.gradle.docstype", type},
+                new String[]{"org.gradle.usage", "java-runtime"}
+        );
     }
 
-    private static String variant(String name, List<String[]> attributes, List<Pom.Dep> deps, Path file) {
+    private static String variant(Variant v) {
         StringBuilder x = new StringBuilder();
         x.append("    {\n");
-        x.append("      \"name\": ").append(str(name)).append(",\n");
+        x.append("      \"name\": ").append(str(v.name())).append(",\n");
         x.append("      \"attributes\": {\n");
         List<String> attrs = new ArrayList<>();
-        for (String[] a : attributes) {
+        for (String[] a : v.attributes()) {
             String value = a[0].equals("org.gradle.jvm.version") ? a[1] : str(a[1]);
             attrs.add("        " + str(a[0]) + ": " + value);
         }
         x.append(String.join(",\n", attrs)).append("\n      },\n");
-        if (!deps.isEmpty()) {
+        if (v.elsewhere() != null) {
+            Project.Module c = v.elsewhere().component();
+            x.append("      \"available-at\": {\n");
+            x.append("        \"url\": ").append(str(v.elsewhere().url())).append(",\n");
+            x.append("        \"group\": ").append(str(c.groupId())).append(",\n");
+            x.append("        \"module\": ").append(str(c.artifactId())).append(",\n");
+            x.append("        \"version\": ").append(str(c.version())).append("\n      }\n    }");
+            return x.toString();
+        }
+        if (!v.deps().isEmpty()) {
             x.append("      \"dependencies\": [\n");
             List<String> ds = new ArrayList<>();
-            for (Pom.Dep d : deps) ds.add(dependency(d));
+            for (Pom.Dep d : v.deps()) ds.add(dependency(d));
             x.append(String.join(",\n", ds)).append("\n      ],\n");
         }
+        Path file = v.file();
         byte[] data = Artifacts.read(file);
         Map<String, String> sums = Artifacts.checksums(data);
         String fileName = file.getFileName().toString();
