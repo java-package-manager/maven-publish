@@ -31,13 +31,14 @@ For each module with a `"group"` (in a workspace, every such module unless it se
 - a sources jar, and a javadoc jar (always for Maven Central, otherwise with `--javadoc` or
   `"javadoc": true`), built with the module's own JDK and release. Both cover every folder in the
   module's `"sources"` (and the sources jar every `"resources"` folder), not only the first;
+- for a Kotlin Multiplatform module, a component for each target as well (see below);
 - `.md5`, `.sha1`, `.sha256` and `.sha512` checksums, and the artifact's `maven-metadata.xml`, updated
   rather than replaced;
 - `.asc` signatures from gpg, when signing is on (always for Maven Central).
 
 What it publishes is reproducible: the same sources, `project.lock` and JDK give the same files and
-checksums on any machine, in any time zone and language (jar entries have a fixed time, javadoc is written in
-English). Only `maven-metadata.xml` changes, since it records when a version was published.
+checksums on any machine, in any time zone and language (jpm's jar writer, which does not depend on the JDK's zlib,
+writes every jar; javadoc is written in English). Only `maven-metadata.xml` changes, since it records when a version was published.
 
 Release versions are never overwritten. `-SNAPSHOT` versions go to the repository's `"snapshots"` URL
 when one is set.
@@ -47,6 +48,23 @@ whose root has none, are passed over in silence, also when named with `--module`
 be another extension's (a Minecraft plugin for mc-publish). When there is nothing to publish, `jpm maven-publish` exits 0 without output; when no extension on `jpm publish` has
 anything to do, jpm exits 3 (nothing to do), which `jpm changeset publish` takes as "do not tag this module".
 maven-publish never exits 3 itself.
+
+### Kotlin Multiplatform
+
+A module whose `"kotlin"` in `project.jsonc` has other targets than the JVM is published the way the Kotlin Gradle
+plugin does it, so projects built with jpm or Gradle can depend on it from their shared code (this needs jpm 0.37.0 or
+newer):
+
+- each target under its own name, such as `my-lib-jvm`, `my-lib-js`, `my-lib-wasm-js` and `my-lib-linuxx64`, with its
+  jar or klib, sources, POM and `.module` file;
+- `my-lib` itself, the one to depend on: its `.module` file names the targets' components, and its jar has the compiled
+  declarations of the code they share (`src`, and `src-native` and `src-wasm` when several native or Wasm targets are
+  built).
+
+Maven reads no `.module` files. A Maven project depends on `my-lib-jvm`, or on `my-lib` with `<type>pom</type>`, which
+brings it. All targets are published at once: Apple's can only be built on a Mac, so a library that has some is
+published from one. Every target needs Kotlin sources, and the javadoc jars, which Maven Central requires, are empty
+for all but the JVM.
 
 ## Configuration
 

@@ -16,7 +16,17 @@ import java.util.Map;
  */
 final class Settings {
     static final List<String> KEYS = List.of(
-            "$schema", "name", "group", "repositories", "developers", "scm", "sources", "javadoc", "sign", "skip");
+            "$schema",
+            "name",
+            "group",
+            "repositories",
+            "developers",
+            "scm",
+            "sources",
+            "javadoc",
+            "sign",
+            "skip"
+    );
     static final List<String> REPOSITORY_KEYS = List.of("type", "url", "snapshots", "publishingType");
     static final List<String> DEVELOPER_KEYS = List.of("id", "name", "email", "organization", "url");
     static final String COORDINATE = "[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*";
@@ -85,7 +95,11 @@ final class Settings {
             src = Files.readString(path);
         } catch (IOException e) {
             return new Parsed(
-                    Map.of(), null, "", List.of(Problem.error("cannot be read: " + e.getMessage(), shown, null, null)));
+                    Map.of(),
+                    null,
+                    "",
+                    List.of(Problem.error("cannot be read: " + e.getMessage(), shown, null, null))
+            );
         }
         Jsonc.Node node;
         try {
@@ -145,7 +159,8 @@ final class Settings {
                 "unknown key \"" + key + "\"" + where,
                 file,
                 keyLine(parent, key),
-                "it takes " + String.join(", ", known.stream().map(k -> "\"" + k + "\"").toList())));
+                "it takes " + String.join(", ", known.stream().map(k -> "\"" + k + "\"").toList())
+        ));
     }
 
     private void root(Object value, Jsonc.Node node) {
@@ -186,7 +201,8 @@ final class Settings {
             error(
                     "\"repositories\" must be an object of repositories by name",
                     at,
-                    "such as { \"myrepo\": { \"url\": \"https://...\" } }");
+                    "such as { \"myrepo\": { \"url\": \"https://...\" } }"
+            );
             return;
         }
         for (Map.Entry<String, Object> e : Project.map(v).entrySet())
@@ -254,7 +270,8 @@ final class Settings {
                         "unknown key \"" + e.getKey() + "\" in \"javadoc\"",
                         file,
                         keyLine(at, e.getKey()),
-                        "it takes \"tags\" (\"javadoc\": false turns javadoc off)"));
+                        "it takes \"tags\" (\"javadoc\": false turns javadoc off)"
+                ));
                 continue;
             }
             Jsonc.Node tat = child(at, "tags");
@@ -269,7 +286,8 @@ final class Settings {
                     error(
                             "javadoc tag \"" + t.getKey() + "\" must be a tag name with \"placement:title\"",
                             child(tat, t.getKey()),
-                            "such as \"apiNote\": \"a:API Note:\"");
+                            "such as \"apiNote\": \"a:API Note:\""
+                    );
             }
         }
     }

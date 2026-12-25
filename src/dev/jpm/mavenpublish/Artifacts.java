@@ -1,5 +1,7 @@
 package dev.jpm.mavenpublish;
 
+import dev.jpm.api.archive.JarWriter;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,7 +12,6 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -19,32 +20,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.jar.Attributes;
-import java.util.jar.JarEntry;
-import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
 
 /**
  * Builds the files that go next to the jar: POM, sources and javadoc jars, checksums and signatures.
  */
 final class Artifacts {
-    private Artifacts() {}
+    private Artifacts() {
+    }
 
     /**
      * One file to publish, named the Maven way: artifact-version[-classifier].extension.
      */
-    record File(String name, Path path) {}
-
-    /**
-     * 1980-02-01 00:00, the time of every entry, as jpm's own jars have it. It is set as a local date and time,
-     * which zip stores as it is: a time in milliseconds would be converted with the machine's time zone.
-     */
-    private static final LocalDateTime TIME = LocalDateTime.of(1980, 2, 1, 0, 0);
-
-    static <E extends ZipEntry> E fixedTime(E e) {
-        e.setTimeLocal(TIME);
-        return e;
+    record File(String name, Path path) {
     }
 
     static String base(Project.Module m) {
@@ -55,9 +44,17 @@ final class Artifacts {
      * A jar of a module's sources and resources, from all of its source and resource folders.
      */
     static Path sourcesJar(Project.Module m, Path out) {
-        Map<String, Path> entries = new TreeMap<>();
         List<Path> roots = new ArrayList<>(m.sourceDirs());
         roots.addAll(m.resourceDirs());
+        writeJar(out, files(roots));
+        return out;
+    }
+
+    /**
+     * The files in some folders by their path in them, the first folder's when several have one of the same path.
+     */
+    static Map<String, Path> files(List<Path> roots) {
+        Map<String, Path> entries = new TreeMap<>();
         for (Path root : roots) {
             if (root == null || !Files.isDirectory(root)) continue;
             try (Stream<Path> s = Files.walk(root)) {
@@ -69,8 +66,7 @@ final class Artifacts {
                 throw new PublishException("Could not read " + root + ": " + e.getMessage());
             }
         }
-        writeJar(out, entries);
-        return out;
+        return entries;
     }
 
     /**
@@ -116,7 +112,9 @@ final class Artifacts {
                 args.addAll(m.compileModuleOptions());
             } else if (!m.compileClasspath().isEmpty()) {
                 String cp = String.join(
-                        java.io.File.pathSeparator, m.compileClasspath().stream().map(Path::toString).toList());
+                        java.io.File.pathSeparator,
+                        m.compileClasspath().stream().map(Path::toString).toList()
+                );
                 args.add(modular ? "--module-path" : "-classpath");
                 args.add(cp);
             }
@@ -124,7 +122,9 @@ final class Artifacts {
             Path argFile = work.resolve("javadoc.args");
             write(argFile, String.join("\n", args.stream().map(Artifacts::quote).toList()) + "\n");
             Proc.Result r = Proc.run(
-                    m.dir(), List.of(javadoc.toString(), "-J-Duser.language=en", "-J-Duser.country=US", "@" + argFile));
+                    m.dir(),
+                    List.of(javadoc.toString(), "-J-Duser.language=en", "-J-Duser.country=US", "@" + argFile)
+            );
             if (!r.ok())
                 throw new PublishException(m.name() + ": javadoc failed:\n" + r.output().strip()
                         + "\nFix the comments, or publish without javadoc: --no-javadoc");
@@ -150,17 +150,13 @@ final class Artifacts {
             Manifest mf = new Manifest();
             mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
             mf.getMainAttributes().putValue("Created-By", "maven-publish");
-            try (OutputStream os = Files.newOutputStream(out); JarOutputStream jar = new JarOutputStream(os)) {
-                JarEntry me = fixedTime(new JarEntry("META-INF/MANIFEST.MF"));
-                jar.putNextEntry(me);
-                mf.write(jar);
-                jar.closeEntry();
+            ByteArrayOutputStream manifest = new ByteArrayOutputStream();
+            mf.write(manifest);
+            try (OutputStream os = Files.newOutputStream(out); JarWriter jar = new JarWriter(os)) {
+                jar.file("META-INF/MANIFEST.MF", manifest.toByteArray());
                 for (Map.Entry<String, Path> e : entries.entrySet()) {
                     if (e.getKey().equals("META-INF/MANIFEST.MF")) continue;
-                    JarEntry je = fixedTime(new JarEntry(e.getKey()));
-                    jar.putNextEntry(je);
-                    Files.copy(e.getValue(), jar);
-                    jar.closeEntry();
+                    jar.file(e.getKey(), Files.readAllBytes(e.getValue()));
                 }
             }
         } catch (IOException e) {
@@ -172,10 +168,11 @@ final class Artifacts {
      * Checksums Maven repositories expect next to each file.
      */
     static final List<String[]> CHECKSUMS = List.of(
-            new String[] {"md5", "MD5"},
-            new String[] {"sha1", "SHA-1"},
-            new String[] {"sha256", "SHA-256"},
-            new String[] {"sha512", "SHA-512"});
+            new String[]{"md5", "MD5"},
+            new String[]{"sha1", "SHA-1"},
+            new String[]{"sha256", "SHA-256"},
+            new String[]{"sha512", "SHA-512"}
+    );
 
     static Map<String, String> checksums(byte[] data) {
         Map<String, String> out = new LinkedHashMap<>();
@@ -236,7 +233,8 @@ final class Artifacts {
                     home = Files.createTempDirectory("jpmgpg");
                     try {
                         Files.setPosixFilePermissions(home, PosixFilePermissions.fromString("rwx------"));
-                    } catch (UnsupportedOperationException ignored) {}
+                    } catch (UnsupportedOperationException ignored) {
+                    }
                 } catch (IOException e) {
                     throw new PublishException("Could not create a keyring folder: " + e.getMessage());
                 }
@@ -247,7 +245,8 @@ final class Artifacts {
                 Proc.Result r = Proc.run(work, imp, env, pass);
                 if (!r.ok())
                     throw new PublishException(
-                            "Could not import the signing key from " + keyFile + ":\n" + r.output().strip());
+                            "Could not import the signing key from " + keyFile + ":\n" + r.output().strip()
+                    );
             }
             List<Path> out = new ArrayList<>();
             for (Path f : files) {
@@ -270,7 +269,8 @@ final class Artifacts {
                 Proc.run(work, List.of("gpgconf", "--kill", "gpg-agent"), env, null);
                 try {
                     deleteTree(home);
-                } catch (PublishException ignored) {}
+                } catch (PublishException ignored) {
+                }
             }
         }
     }

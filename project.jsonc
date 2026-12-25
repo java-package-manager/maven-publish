@@ -68,14 +68,14 @@
   },
   "repositories": ["https://repo.thenextlvl.net/releases"],
   "runtime": {
-    // jpm's client: the jpm protocol, which jpm 0.12.0 serves
-    "dev.jpm:jpm-api": "^0.12.0"
+    // jpm's client: the jpm protocol, and the writer of jpm's jars
+    "dev.jpm:jpm-api": "^0.37.0"
   },
   "test": {
     "org.junit.jupiter:junit-jupiter": "5.11.4"
   },
   "extensions": {
     "github:java-package-manager/jpm-changeset": "^0.10.0",
-    "github:java-package-manager/jpm-format": "^0.21.0"
+    "github:java-package-manager/jpm-format": "^0.22.0"
   }
 }

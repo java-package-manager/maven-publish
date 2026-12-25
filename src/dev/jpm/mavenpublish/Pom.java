@@ -13,46 +13,52 @@ import java.util.Map;
  * was tested. Modules of the same workspace refer to each other by their coordinates.
  */
 final class Pom {
-    private Pom() {}
+    private Pom() {
+    }
 
     private static final Map<String, String[]> LICENSES = Map.ofEntries(
             Map.entry(
                     "Apache-2.0",
-                    new String[] {"Apache License, Version 2.0", "https://www.apache.org/licenses/LICENSE-2.0"}),
-            Map.entry("MIT", new String[] {"MIT License", "https://opensource.org/licenses/MIT"}),
+                    new String[]{"Apache License, Version 2.0", "https://www.apache.org/licenses/LICENSE-2.0"}
+            ),
+            Map.entry("MIT", new String[]{"MIT License", "https://opensource.org/licenses/MIT"}),
             Map.entry(
                     "BSD-2-Clause",
-                    new String[] {"BSD 2-Clause License", "https://opensource.org/licenses/BSD-2-Clause"}),
+                    new String[]{"BSD 2-Clause License", "https://opensource.org/licenses/BSD-2-Clause"}
+            ),
             Map.entry(
                     "BSD-3-Clause",
-                    new String[] {"BSD 3-Clause License", "https://opensource.org/licenses/BSD-3-Clause"}),
-            Map.entry("GPL-2.0-only", new String[] {
+                    new String[]{"BSD 3-Clause License", "https://opensource.org/licenses/BSD-3-Clause"}
+            ),
+            Map.entry("GPL-2.0-only", new String[]{
                 "GNU General Public License v2.0 only",
                 "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html"
             }),
             Map.entry(
                     "GPL-3.0-only",
-                    new String[] {"GNU General Public License v3.0 only", "https://www.gnu.org/licenses/gpl-3.0.html"}),
-            Map.entry("GPL-3.0-or-later", new String[] {
+                    new String[]{"GNU General Public License v3.0 only", "https://www.gnu.org/licenses/gpl-3.0.html"}
+            ),
+            Map.entry("GPL-3.0-or-later", new String[]{
                 "GNU General Public License v3.0 or later", "https://www.gnu.org/licenses/gpl-3.0.html"
             }),
-            Map.entry("LGPL-2.1-only", new String[] {
+            Map.entry("LGPL-2.1-only", new String[]{
                 "GNU Lesser General Public License v2.1 only",
                 "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
             }),
-            Map.entry("LGPL-3.0-only", new String[] {
+            Map.entry("LGPL-3.0-only", new String[]{
                 "GNU Lesser General Public License v3.0 only", "https://www.gnu.org/licenses/lgpl-3.0.html"
             }),
-            Map.entry("AGPL-3.0-only", new String[] {
+            Map.entry("AGPL-3.0-only", new String[]{
                 "GNU Affero General Public License v3.0 only", "https://www.gnu.org/licenses/agpl-3.0.html"
             }),
-            Map.entry("MPL-2.0", new String[] {"Mozilla Public License 2.0", "https://www.mozilla.org/en-US/MPL/2.0/"}),
-            Map.entry("EPL-2.0", new String[] {"Eclipse Public License 2.0", "https://www.eclipse.org/legal/epl-2.0/"}),
-            Map.entry("Unlicense", new String[] {"The Unlicense", "https://unlicense.org/"}));
+            Map.entry("MPL-2.0", new String[]{"Mozilla Public License 2.0", "https://www.mozilla.org/en-US/MPL/2.0/"}),
+            Map.entry("EPL-2.0", new String[]{"Eclipse Public License 2.0", "https://www.eclipse.org/legal/epl-2.0/"}),
+            Map.entry("Unlicense", new String[]{"The Unlicense", "https://unlicense.org/"})
+    );
 
     static String[] license(String id) {
         String[] known = LICENSES.get(id);
-        return known != null ? known : new String[] {id, "https://spdx.org/licenses/" + id + ".html"};
+        return known != null ? known : new String[]{id, "https://spdx.org/licenses/" + id + ".html"};
     }
 
     static String xml(String s) {
@@ -63,12 +69,23 @@ final class Pom {
      * Dependencies as they appear in the POM: {group, artifact, version, classifier, scope}, plus exclusions.
      */
     record Dep(
-            String group, String artifact, String version, String classifier, String scope, List<String> exclusions) {}
+            String group,
+            String artifact,
+            String version,
+            String classifier,
+            String scope,
+            List<String> exclusions
+    ) {
+    }
 
     static List<Dep> dependencies(Project project, Project.Module m) {
+        return dependencies(project, m, m.dependencies());
+    }
+
+    static List<Dep> dependencies(Project project, Project.Module m, List<Project.Dependency> declared) {
         List<Dep> out = new ArrayList<>();
         List<String> problems = new ArrayList<>();
-        for (Project.Dependency d : m.dependencies()) {
+        for (Project.Dependency d : declared) {
             boolean api = "dev".equals(d.scope()) && d.api();
             if (!"runtime".equals(d.scope()) && !api) continue;
             String scope = api ? "provided" : d.runtimeOnly() ? "runtime" : null;
@@ -79,7 +96,8 @@ final class Pom {
                 }
                 case "workspace" -> {
                     Project.Module sib = project.module(
-                            d.artifact() != null ? d.artifact() : d.key().substring("workspace:".length()));
+                            d.artifact() != null ? d.artifact() : d.key().substring("workspace:".length())
+                    );
                     if (sib == null || sib.groupId() == null) {
                         problems.add(d.key() + " has no \"group\", so it cannot be published or depended on");
                     } else {
@@ -98,9 +116,12 @@ final class Pom {
         return out;
     }
 
-    @SuppressWarnings("unchecked")
     static String write(Project project, Project.Module m) {
-        List<Dep> deps = dependencies(project, m);
+        return write(m, dependencies(project, m), "jar");
+    }
+
+    @SuppressWarnings("unchecked")
+    static String write(Project.Module m, List<Dep> deps, String packaging) {
         if (m.groupId() == null) {
             throw new PublishException(m.name() + " has no \"group\" in its project.jsonc; Maven coordinates need one");
         }
@@ -119,7 +140,7 @@ final class Pom {
         tag(x, "  ", "groupId", m.groupId());
         tag(x, "  ", "artifactId", m.artifactId());
         tag(x, "  ", "version", m.version());
-        tag(x, "  ", "packaging", "jar");
+        tag(x, "  ", "packaging", packaging);
         tag(x, "  ", "name", m.artifactId());
         if (m.description() != null) tag(x, "  ", "description", m.description());
         if (m.url() != null) tag(x, "  ", "url", m.url());
@@ -223,13 +244,17 @@ final class Pom {
             p.add(new Missing(
                     "developers",
                     Project.FILE,
-                    "\"developers\" in " + Project.FILE + ", e.g. [{ \"name\": \"Your Name\" }]"));
+                    "\"developers\" in " + Project.FILE + ", e.g. [{ \"name\": \"Your Name\" }]"
+            ));
         boolean scm = m.settings().get("scm") != null
                 || (m.url() != null && m.url().matches("https://(github\\.com|gitlab\\.com|codeberg\\.org)/.+"));
         if (!scm) p.add(new Missing("scm", Project.FILE, "\"scm\" in " + Project.FILE + " (the repository URL)"));
         if (m.snapshot())
             p.add(new Missing(
-                    "version", project, "a release version (Maven Central does not take -SNAPSHOT versions)"));
+                    "version",
+                    project,
+                    "a release version (Maven Central does not take -SNAPSHOT versions)"
+            ));
         return p;
     }
 }

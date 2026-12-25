@@ -21,7 +21,8 @@ import java.util.Map;
  * would reject the upload, a warning.
  */
 final class Check {
-    private Check() {}
+    private Check() {
+    }
 
     /**
      * Runs the check and writes its problems to {@code report} (jpm's {@code JPM_CHECK_PROBLEMS}), or prints them
@@ -70,7 +71,8 @@ final class Check {
         }
         if (out.stream().anyMatch(Problem::error)) return out;
 
-        Project project = Project.from(model, Map.of(), d -> files.containsKey(d) ? files.get(d).values() : Map.of());
+        Project project =
+                Project.from(model, Map.of(), Map.of(), d -> files.containsKey(d) ? files.get(d).values() : Map.of());
         List<Project.Module> modules;
         Map<String, Object> repositories;
         try {
@@ -94,7 +96,8 @@ final class Check {
                     null,
                     null,
                     "add \"repositories\" to " + Project.FILE
-                            + ", or publish with `jpm maven-publish <repository|url>` or --local"));
+                            + ", or publish with `jpm maven-publish <repository|url>` or --local"
+            ));
         }
 
         for (Project.Module m : modules) {
@@ -116,7 +119,8 @@ final class Check {
                         m.name() + ": Maven Central requires signatures, which \"sign\": false turns off",
                         at.file(),
                         at.line(),
-                        "drop it, or set it in the modules that are not published to Maven Central"));
+                        "drop it, or set it in the modules that are not published to Maven Central"
+                ));
             }
             for (String jar : List.of("sources", "javadoc")) {
                 if (!Boolean.FALSE.equals(m.settings().get(jar))) continue;
@@ -126,7 +130,8 @@ final class Check {
                                 + "\": false leaves out",
                         at.file(),
                         at.line(),
-                        null));
+                        null
+                ));
             }
         }
         return out;
@@ -135,7 +140,8 @@ final class Check {
     /**
      * A file relative to the project, and a line in it when known.
      */
-    private record Where(String file, Integer line) {}
+    private record Where(String file, Integer line) {
+    }
 
     /**
      * Where a module's setting comes from: its own file, else the root's, with the line of the key when it is set.
