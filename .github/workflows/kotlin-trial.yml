@@ -54,5 +54,5 @@ jobs:
           for d in src-native src-jvm; do printf 'package use\nfun main() { kotlinx.coroutines.runBlocking { println(shared()) } }\n' > use/$d/Main.kt; done
           cd lib; ../jpm/bin/jpm build
           JPM_EXE="$root/jpm/bin/${{ matrix.launcher }}" java -cp "$root/cls$sep$api" dev.jpm.mavenpublish.Main
-          cd ..; find repo -name '*.module'; unzip -l repo/com/example/tool/1.0.0/tool-1.0.0.jar 2>/dev/null || tar tf repo/com/example/tool/1.0.0/tool-1.0.0.jar
+          cd ..; find repo -name '*.module'; jar tf repo/com/example/tool/1.0.0/tool-1.0.0.jar
           cd use; ../jpm/bin/jpm build; ../jpm/bin/jpm start; ./dist/use-${{ matrix.host }}/use*
