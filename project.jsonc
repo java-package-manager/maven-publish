@@ -76,6 +76,6 @@
   },
   "extensions": {
     "github:java-package-manager/jpm-changeset": "^0.10.0",
-    "github:java-package-manager/jpm-format": "^0.22.0"
+    "github:java-package-manager/jpm-format": "^0.24.0"
   }
 }
